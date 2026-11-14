@@ -1,0 +1,4528 @@
+{
+  "baseline_commit": "d962726a7fdb4215661809c96c625fae680ed38b",
+  "source_sha256": {
+    "package_main": "1cf9ce18a73c763f1bf3ac02a275a1ae234290dd01543f0f78da7d00f358ad13",
+    "hf_main": "5fc65568f86c9fa8ba044abe5339c2babb7d67653acd80b9e6b6accd5f046146"
+  },
+  "algorithm3_sha256": "5f4d696ed78caf11920369013cb6faef66b6cc2396a9463c3dcc1b5600d725b3",
+  "environment": {
+    "python": "3.13.5 (main, Jun 12 2025, 12:40:22) [Clang 20.1.4 ]",
+    "torch": "2.8.0+cpu",
+    "platform": "Linux-7.2.6-100.fc43.x86_64-x86_64-with-glibc2.42",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+    "affinity": [
+      2
+    ],
+    "dtype": "float32",
+    "threads": 1,
+    "interop_threads": 1
+  },
+  "arguments": {
+    "baseline": "d962726a7fdb4215661809c96c625fae680ed38b",
+    "models": [
+      "tiny",
+      "wide"
+    ],
+    "pairs": [
+      "SGD:RMSProp",
+      "SGDm:Lion",
+      "RMSProp:RMSProp",
+      "AdamW:Lion",
+      "AdamW:Adam",
+      "AdamW:fixed",
+      "Lion:Lion"
+    ],
+    "blocks": [
+      "scalar",
+      "layerwise"
+    ],
+    "seed": 1729,
+    "warmup": 20,
+    "steps": 100,
+    "repeats": 5,
+    "threads": 1,
+    "cpu": 2,
+    "output": "benchmarks/results/algorithm3-cpu.json"
+  },
+  "config": {
+    "alpha0": 0.001,
+    "meta_stepsize": 0.001,
+    "gamma": 0.9999,
+    "b1": 0.9,
+    "b2": 0.999,
+    "c1": 0.9,
+    "meta_b1": 0.99,
+    "meta_b2": 0.999,
+    "meta_c1": 0.9,
+    "weight_decay": 0.01,
+    "eps": 1e-08
+  },
+  "notes": [
+    "Old package supports AdamW/Lion only; fixed is eta=0, not a new old-package rule.",
+    "HF epsilon=1e-10 inside sqrt is preserved, new/package epsilon=1e-8 outside.",
+    "Adam moment timing/normalization and package trace/Lion timing differ. Not pure implementation speedups.",
+    "RMSProp differs in epsilon; only SGDm/Lion and Lion/Lion here share HF equations.",
+    "Optimizer timing uses 8 precomputed gradient batches; training uses 8 seeded synthetic batches cyclically.",
+    "Every repetition resets initial weights and state; warmup is part of the trajectory, not measured.",
+    "Per-step wall time includes Python dispatch/timer overhead, excludes data loading and gradient assignment.",
+    "Fixed still maintains traces; old package eta=0 still maintains Lion state."
+  ],
+  "equations": {
+    "scalar/SGD:RMSProp": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 2.0373341902413244e-11
+      }
+    },
+    "scalar/SGDm:Lion": {
+      "hf_equivalent_equations": true,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.0
+      }
+    },
+    "scalar/RMSProp:RMSProp": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 3.2963173857147865e-11
+      }
+    },
+    "scalar/AdamW:Lion": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.002615532225387629,
+        "package_main": 0.0006139657617476035
+      }
+    },
+    "scalar/AdamW:Adam": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.0026149153589053453
+      }
+    },
+    "scalar/AdamW:fixed": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.002617086267134368,
+        "package_main": 0.0006143949599223264
+      }
+    },
+    "scalar/Lion:Lion": {
+      "hf_equivalent_equations": true,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.0
+      }
+    },
+    "layerwise/SGD:RMSProp": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 1.5646683948489226e-10
+      }
+    },
+    "layerwise/SGDm:Lion": {
+      "hf_equivalent_equations": true,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.0
+      }
+    },
+    "layerwise/RMSProp:RMSProp": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 1.3728979064708824e-10
+      }
+    },
+    "layerwise/AdamW:Lion": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.002615532215874239,
+        "package_main": 0.0006139657596618275
+      }
+    },
+    "layerwise/AdamW:Adam": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.0026149233610957834
+      }
+    },
+    "layerwise/AdamW:fixed": {
+      "hf_equivalent_equations": false,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.002617086267134368,
+        "package_main": 0.0006143949599223264
+      }
+    },
+    "layerwise/Lion:Lion": {
+      "hf_equivalent_equations": true,
+      "max_abs_weight_difference_after_4_steps": {
+        "algorithm3": 0.0,
+        "hf_main": 0.0
+      }
+    }
+  },
+  "measurements": [
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        179.96511999999998,
+        171.02409,
+        175.24742999999998,
+        169.64795,
+        172.68151
+      ],
+      "final_losses": [
+        0.9631736278533936,
+        0.9631736278533936,
+        0.9631736278533936,
+        0.9631736278533936,
+        0.9631736278533936
+      ],
+      "weight_sums": [
+        3.3171371608550544,
+        3.3171371608550544,
+        3.3171371608550544,
+        3.3171371608550544,
+        3.3171371608550544
+      ],
+      "median_us": 172.68151,
+      "min_us": 169.64795,
+      "max_us": 179.96511999999998
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        187.71591,
+        182.64682000000002,
+        186.5781,
+        184.88239000000002,
+        190.31197
+      ],
+      "final_losses": [
+        0.96317458152771,
+        0.96317458152771,
+        0.96317458152771,
+        0.96317458152771,
+        0.96317458152771
+      ],
+      "weight_sums": [
+        3.3171745963409194,
+        3.3171745963409194,
+        3.3171745963409194,
+        3.3171745963409194,
+        3.3171745963409194
+      ],
+      "median_us": 186.5781,
+      "min_us": 182.64682000000002,
+      "max_us": 190.31197
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        375.45309999999995,
+        402.21936999999997,
+        375.66125,
+        507.17734,
+        414.35785
+      ],
+      "final_losses": [
+        0.9634620547294617,
+        0.9634620547294617,
+        0.9634620547294617,
+        0.9634620547294617,
+        0.9634620547294617
+      ],
+      "weight_sums": [
+        3.3319768795045093,
+        3.3319768795045093,
+        3.3319768795045093,
+        3.3319768795045093,
+        3.3319768795045093
+      ],
+      "median_us": 402.21936999999997,
+      "min_us": 375.45309999999995,
+      "max_us": 507.17734
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        393.73651,
+        413.00151,
+        445.10042,
+        543.35766,
+        424.04306
+      ],
+      "final_losses": [
+        0.9634629487991333,
+        0.9634629487991333,
+        0.9634629487991333,
+        0.9634629487991333,
+        0.9634629487991333
+      ],
+      "weight_sums": [
+        3.3320108547704876,
+        3.3320108547704876,
+        3.3320108547704876,
+        3.3320108547704876,
+        3.3320108547704876
+      ],
+      "median_us": 424.04306,
+      "min_us": 393.73651,
+      "max_us": 543.35766
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        200.44199,
+        215.21395,
+        200.53995,
+        188.60523999999998,
+        192.67992
+      ],
+      "final_losses": [
+        0.9639539122581482,
+        0.9639539122581482,
+        0.9639539122581482,
+        0.9639539122581482,
+        0.9639539122581482
+      ],
+      "weight_sums": [
+        3.346639200700338,
+        3.346639200700338,
+        3.346639200700338,
+        3.346639200700338,
+        3.346639200700338
+      ],
+      "median_us": 200.44199,
+      "min_us": 188.60523999999998,
+      "max_us": 215.21395
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        252.98252,
+        232.91089000000002,
+        244.52356,
+        228.41733,
+        231.25401000000002
+      ],
+      "final_losses": [
+        0.9639539122581482,
+        0.9639539122581482,
+        0.9639539122581482,
+        0.9639539122581482,
+        0.9639539122581482
+      ],
+      "weight_sums": [
+        3.34663922756954,
+        3.34663922756954,
+        3.34663922756954,
+        3.34663922756954,
+        3.34663922756954
+      ],
+      "median_us": 232.91089000000002,
+      "min_us": 228.41733,
+      "max_us": 252.98252
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        390.1574,
+        391.15335,
+        405.16601,
+        411.35837,
+        428.97990000000004
+      ],
+      "final_losses": [
+        0.9641473293304443,
+        0.9641473293304443,
+        0.9641473293304443,
+        0.9641473293304443,
+        0.9641473293304443
+      ],
+      "weight_sums": [
+        3.3566047796230123,
+        3.3566047796230123,
+        3.3566047796230123,
+        3.3566047796230123,
+        3.3566047796230123
+      ],
+      "median_us": 405.16601,
+      "min_us": 390.1574,
+      "max_us": 428.97990000000004
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        423.40848,
+        472.02671000000004,
+        454.03264,
+        453.15391999999997,
+        463.52887
+      ],
+      "final_losses": [
+        0.9641473293304443,
+        0.9641473293304443,
+        0.9641473293304443,
+        0.9641473293304443,
+        0.9641473293304443
+      ],
+      "weight_sums": [
+        3.3566047823169356,
+        3.3566047823169356,
+        3.3566047823169356,
+        3.3566047823169356,
+        3.3566047823169356
+      ],
+      "median_us": 454.03264,
+      "min_us": 423.40848,
+      "max_us": 472.02671000000004
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        281.16722,
+        300.38575,
+        293.23227,
+        282.36801,
+        290.52608000000004
+      ],
+      "final_losses": [
+        0.9987837076187134,
+        0.9987837076187134,
+        0.9987837076187134,
+        0.9987837076187134,
+        0.9987837076187134
+      ],
+      "weight_sums": [
+        -28.159541728324257,
+        -28.159541728324257,
+        -28.159541728324257,
+        -28.159541728324257,
+        -28.159541728324257
+      ],
+      "median_us": 290.52608000000004,
+      "min_us": 281.16722,
+      "max_us": 300.38575
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        326.18842,
+        325.13183000000004,
+        341.27484999999996,
+        317.83887,
+        300.41008
+      ],
+      "final_losses": [
+        0.9989262223243713,
+        0.9989262223243713,
+        0.9989262223243713,
+        0.9989262223243713,
+        0.9989262223243713
+      ],
+      "weight_sums": [
+        -28.129785549652297,
+        -28.129785549652297,
+        -28.129785549652297,
+        -28.129785549652297,
+        -28.129785549652297
+      ],
+      "median_us": 325.13183000000004,
+      "min_us": 300.41008,
+      "max_us": 341.27484999999996
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        474.93857,
+        471.12026000000003,
+        536.2706800000001,
+        533.58722,
+        533.3166600000001
+      ],
+      "final_losses": [
+        0.749198317527771,
+        0.749198317527771,
+        0.749198317527771,
+        0.749198317527771,
+        0.749198317527771
+      ],
+      "weight_sums": [
+        5.690768137239502,
+        5.690768137239502,
+        5.690768137239502,
+        5.690768137239502,
+        5.690768137239502
+      ],
+      "median_us": 533.3166600000001,
+      "min_us": 471.12026000000003,
+      "max_us": 536.2706800000001
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        482.51517,
+        508.97348,
+        534.58952,
+        547.44214,
+        551.75297
+      ],
+      "final_losses": [
+        0.7499797344207764,
+        0.7499797344207764,
+        0.7499797344207764,
+        0.7499797344207764,
+        0.7499797344207764
+      ],
+      "weight_sums": [
+        5.6053950227214955,
+        5.6053950227214955,
+        5.6053950227214955,
+        5.6053950227214955,
+        5.6053950227214955
+      ],
+      "median_us": 534.58952,
+      "min_us": 482.51517,
+      "max_us": 551.75297
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        331.06384,
+        317.83815999999996,
+        304.36422,
+        324.21713,
+        323.62071999999995
+      ],
+      "final_losses": [
+        0.9755829572677612,
+        0.9755829572677612,
+        0.9755829572677612,
+        0.9755829572677612,
+        0.9755829572677612
+      ],
+      "weight_sums": [
+        -27.54666169383563,
+        -27.54666169383563,
+        -27.54666169383563,
+        -27.54666169383563,
+        -27.54666169383563
+      ],
+      "median_us": 323.62071999999995,
+      "min_us": 304.36422,
+      "max_us": 331.06384
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        329.30639,
+        341.31716,
+        319.43185,
+        334.46464000000003,
+        341.75203999999997
+      ],
+      "final_losses": [
+        1703.82568359375,
+        1703.82568359375,
+        1703.82568359375,
+        1703.82568359375,
+        1703.82568359375
+      ],
+      "weight_sums": [
+        -285.727474536252,
+        -285.727474536252,
+        -285.727474536252,
+        -285.727474536252,
+        -285.727474536252
+      ],
+      "median_us": 334.46464000000003,
+      "min_us": 319.43185,
+      "max_us": 341.75203999999997
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        370.10189,
+        375.09522999999996,
+        357.74426,
+        344.78869,
+        367.24869
+      ],
+      "final_losses": [
+        0.9767591953277588,
+        0.9767591953277588,
+        0.9767591953277588,
+        0.9767591953277588,
+        0.9767591953277588
+      ],
+      "weight_sums": [
+        -27.748164913093206,
+        -27.748164913093206,
+        -27.748164913093206,
+        -27.748164913093206,
+        -27.748164913093206
+      ],
+      "median_us": 367.24869,
+      "min_us": 344.78869,
+      "max_us": 375.09522999999996
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        503.20271,
+        537.84531,
+        522.8949,
+        507.47058000000004,
+        505.06161
+      ],
+      "final_losses": [
+        0.7482013702392578,
+        0.7482013702392578,
+        0.7482013702392578,
+        0.7482013702392578,
+        0.7482013702392578
+      ],
+      "weight_sums": [
+        4.341525550975348,
+        4.341525550975348,
+        4.341525550975348,
+        4.341525550975348,
+        4.341525550975348
+      ],
+      "median_us": 507.47058000000004,
+      "min_us": 503.20271,
+      "max_us": 537.84531
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        538.80654,
+        526.9561,
+        530.41463,
+        514.91232,
+        507.4932
+      ],
+      "final_losses": [
+        0.17762312293052673,
+        0.17762312293052673,
+        0.17762312293052673,
+        0.17762312293052673,
+        0.17762312293052673
+      ],
+      "weight_sums": [
+        -12.399685012642294,
+        -12.399685012642294,
+        -12.399685012642294,
+        -12.399685012642294,
+        -12.399685012642294
+      ],
+      "median_us": 526.9561,
+      "min_us": 507.4932,
+      "max_us": 538.80654
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        544.46096,
+        557.36275,
+        569.2579599999999,
+        547.22172,
+        536.65212
+      ],
+      "final_losses": [
+        0.7437108159065247,
+        0.7437108159065247,
+        0.7437108159065247,
+        0.7437108159065247,
+        0.7437108159065247
+      ],
+      "weight_sums": [
+        4.783208553992154,
+        4.783208553992154,
+        4.783208553992154,
+        4.783208553992154,
+        4.783208553992154
+      ],
+      "median_us": 547.22172,
+      "min_us": 536.65212,
+      "max_us": 569.2579599999999
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        303.60260999999997,
+        305.64663,
+        342.15353000000005,
+        333.32607,
+        331.64539
+      ],
+      "final_losses": [
+        0.9720298647880554,
+        0.9720298647880554,
+        0.9720298647880554,
+        0.9720298647880554,
+        0.9720298647880554
+      ],
+      "weight_sums": [
+        -27.174056782998377,
+        -27.174056782998377,
+        -27.174056782998377,
+        -27.174056782998377,
+        -27.174056782998377
+      ],
+      "median_us": 331.64539,
+      "min_us": 303.60260999999997,
+      "max_us": 342.15353000000005
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        321.32521,
+        330.76403999999997,
+        337.89281,
+        345.52923,
+        345.70757000000003
+      ],
+      "final_losses": [
+        1272827392.0,
+        1272827392.0,
+        1272827392.0,
+        1272827392.0,
+        1272827392.0
+      ],
+      "weight_sums": [
+        -2916.472444481682,
+        -2916.472444481682,
+        -2916.472444481682,
+        -2916.472444481682,
+        -2916.472444481682
+      ],
+      "median_us": 337.89281,
+      "min_us": 321.32521,
+      "max_us": 345.70757000000003
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        553.582,
+        565.78803,
+        535.7846099999999,
+        563.51056,
+        560.20012
+      ],
+      "final_losses": [
+        0.7501845359802246,
+        0.7501845359802246,
+        0.7501845359802246,
+        0.7501845359802246,
+        0.7501845359802246
+      ],
+      "weight_sums": [
+        4.577036602582666,
+        4.577036602582666,
+        4.577036602582666,
+        4.577036602582666,
+        4.577036602582666
+      ],
+      "median_us": 560.20012,
+      "min_us": 535.7846099999999,
+      "max_us": 565.78803
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        557.37,
+        521.3162,
+        550.2522700000001,
+        560.74892,
+        548.40677
+      ],
+      "final_losses": [
+        0.183998242020607,
+        0.183998242020607,
+        0.183998242020607,
+        0.183998242020607,
+        0.183998242020607
+      ],
+      "weight_sums": [
+        -71.78876574232709,
+        -71.78876574232709,
+        -71.78876574232709,
+        -71.78876574232709,
+        -71.78876574232709
+      ],
+      "median_us": 550.2522700000001,
+      "min_us": 521.3162,
+      "max_us": 560.74892
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        306.39226,
+        294.83589,
+        299.40715,
+        303.92796999999996,
+        284.12975
+      ],
+      "final_losses": [
+        0.9593565464019775,
+        0.9593565464019775,
+        0.9593565464019775,
+        0.9593565464019775,
+        0.9593565464019775
+      ],
+      "weight_sums": [
+        -25.748820842069108,
+        -25.748820842069108,
+        -25.748820842069108,
+        -25.748820842069108,
+        -25.748820842069108
+      ],
+      "median_us": 299.40715,
+      "min_us": 284.12975,
+      "max_us": 306.39226
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        273.68897,
+        269.22658,
+        268.91344,
+        280.16416999999996,
+        267.443
+      ],
+      "final_losses": [
+        1206.999267578125,
+        1206.999267578125,
+        1206.999267578125,
+        1206.999267578125,
+        1206.999267578125
+      ],
+      "weight_sums": [
+        -268.0844616978429,
+        -268.0844616978429,
+        -268.0844616978429,
+        -268.0844616978429,
+        -268.0844616978429
+      ],
+      "median_us": 269.22658,
+      "min_us": 267.443,
+      "max_us": 280.16416999999996
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        335.92404999999997,
+        341.28357,
+        340.76803,
+        354.73426,
+        334.29601
+      ],
+      "final_losses": [
+        0.960270345211029,
+        0.960270345211029,
+        0.960270345211029,
+        0.960270345211029,
+        0.960270345211029
+      ],
+      "weight_sums": [
+        -25.963871358027973,
+        -25.963871358027973,
+        -25.963871358027973,
+        -25.963871358027973,
+        -25.963871358027973
+      ],
+      "median_us": 340.76803,
+      "min_us": 334.29601,
+      "max_us": 354.73426
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        514.77431,
+        519.95956,
+        487.39115999999996,
+        511.67361,
+        569.02156
+      ],
+      "final_losses": [
+        0.7592446804046631,
+        0.7592446804046631,
+        0.7592446804046631,
+        0.7592446804046631,
+        0.7592446804046631
+      ],
+      "weight_sums": [
+        4.086023176409071,
+        4.086023176409071,
+        4.086023176409071,
+        4.086023176409071,
+        4.086023176409071
+      ],
+      "median_us": 514.77431,
+      "min_us": 487.39115999999996,
+      "max_us": 569.02156
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        490.27974,
+        500.49042,
+        462.61881,
+        464.86243,
+        497.65421000000003
+      ],
+      "final_losses": [
+        0.17876094579696655,
+        0.17876094579696655,
+        0.17876094579696655,
+        0.17876094579696655,
+        0.17876094579696655
+      ],
+      "weight_sums": [
+        -10.74675547904917,
+        -10.74675547904917,
+        -10.74675547904917,
+        -10.74675547904917,
+        -10.74675547904917
+      ],
+      "median_us": 490.27974,
+      "min_us": 462.61881,
+      "max_us": 500.49042
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        598.23727,
+        580.9731400000001,
+        540.10848,
+        572.46834,
+        558.6628900000001
+      ],
+      "final_losses": [
+        0.7550727128982544,
+        0.7550727128982544,
+        0.7550727128982544,
+        0.7550727128982544,
+        0.7550727128982544
+      ],
+      "weight_sums": [
+        4.028363502195134,
+        4.028363502195134,
+        4.028363502195134,
+        4.028363502195134,
+        4.028363502195134
+      ],
+      "median_us": 572.46834,
+      "min_us": 540.10848,
+      "max_us": 598.23727
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        307.418,
+        337.10464,
+        268.36717,
+        243.69836999999998,
+        258.71551999999997
+      ],
+      "final_losses": [
+        1.9973134994506836,
+        1.9973134994506836,
+        1.9973134994506836,
+        1.9973134994506836,
+        1.9973134994506836
+      ],
+      "weight_sums": [
+        -54.39681808522437,
+        -54.39681808522437,
+        -54.39681808522437,
+        -54.39681808522437,
+        -54.39681808522437
+      ],
+      "median_us": 268.36717,
+      "min_us": 243.69836999999998,
+      "max_us": 337.10464
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        455.49907,
+        468.59468,
+        292.41644,
+        289.09078000000005,
+        298.58208
+      ],
+      "final_losses": [
+        1.9973134994506836,
+        1.9973134994506836,
+        1.9973134994506836,
+        1.9973134994506836,
+        1.9973134994506836
+      ],
+      "weight_sums": [
+        -54.39681826310698,
+        -54.39681826310698,
+        -54.39681826310698,
+        -54.39681826310698,
+        -54.39681826310698
+      ],
+      "median_us": 298.58208,
+      "min_us": 289.09078000000005,
+      "max_us": 468.59468
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        497.34684999999996,
+        488.78608,
+        463.28233,
+        473.30932,
+        506.23032
+      ],
+      "final_losses": [
+        0.5037673711776733,
+        0.5037673711776733,
+        0.5037673711776733,
+        0.5037673711776733,
+        0.5037673711776733
+      ],
+      "weight_sums": [
+        7.707951070158742,
+        7.707951070158742,
+        7.707951070158742,
+        7.707951070158742,
+        7.707951070158742
+      ],
+      "median_us": 488.78608,
+      "min_us": 463.28233,
+      "max_us": 506.23032
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        514.02407,
+        523.83845,
+        516.24801,
+        496.48685,
+        491.85151
+      ],
+      "final_losses": [
+        0.5037673711776733,
+        0.5037673711776733,
+        0.5037673711776733,
+        0.5037673711776733,
+        0.5037673711776733
+      ],
+      "weight_sums": [
+        7.707951048272662,
+        7.707951048272662,
+        7.707951048272662,
+        7.707951048272662,
+        7.707951048272662
+      ],
+      "median_us": 514.02407,
+      "min_us": 491.85151,
+      "max_us": 523.83845
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        284.11107,
+        272.85841999999997,
+        287.27409,
+        277.07817,
+        272.45579
+      ],
+      "final_losses": [
+        0.963180661201477,
+        0.963180661201477,
+        0.963180661201477,
+        0.963180661201477,
+        0.963180661201477
+      ],
+      "weight_sums": [
+        3.3175532083114376,
+        3.3175532083114376,
+        3.3175532083114376,
+        3.3175532083114376,
+        3.3175532083114376
+      ],
+      "median_us": 277.07817,
+      "min_us": 272.45579,
+      "max_us": 287.27409
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        210.41446,
+        193.03812,
+        195.58155,
+        194.22097,
+        198.18582999999998
+      ],
+      "final_losses": [
+        0.9631955623626709,
+        0.9631955623626709,
+        0.9631955623626709,
+        0.9631955623626709,
+        0.9631955623626709
+      ],
+      "weight_sums": [
+        3.3182326205060235,
+        3.3182326205060235,
+        3.3182326205060235,
+        3.3182326205060235,
+        3.3182326205060235
+      ],
+      "median_us": 195.58155,
+      "min_us": 193.03812,
+      "max_us": 210.41446
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        475.9072,
+        487.91942,
+        493.66696,
+        497.92932,
+        518.58269
+      ],
+      "final_losses": [
+        0.963468611240387,
+        0.963468611240387,
+        0.963468611240387,
+        0.963468611240387,
+        0.963468611240387
+      ],
+      "weight_sums": [
+        3.3323787969638943,
+        3.3323787969638943,
+        3.3323787969638943,
+        3.3323787969638943,
+        3.3323787969638943
+      ],
+      "median_us": 493.66696,
+      "min_us": 475.9072,
+      "max_us": 518.58269
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        398.94637,
+        387.51945,
+        418.14206,
+        425.63640000000004,
+        431.23404
+      ],
+      "final_losses": [
+        0.9634829163551331,
+        0.9634829163551331,
+        0.9634829163551331,
+        0.9634829163551331,
+        0.9634829163551331
+      ],
+      "weight_sums": [
+        3.3328384931883193,
+        3.3328384931883193,
+        3.3328384931883193,
+        3.3328384931883193,
+        3.3328384931883193
+      ],
+      "median_us": 418.14206,
+      "min_us": 387.51945,
+      "max_us": 431.23404
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        305.03481,
+        307.51914,
+        301.93273,
+        304.4037,
+        287.8241
+      ],
+      "final_losses": [
+        0.9639557003974915,
+        0.9639557003974915,
+        0.9639557003974915,
+        0.9639557003974915,
+        0.9639557003974915
+      ],
+      "weight_sums": [
+        3.346668837320067,
+        3.346668837320067,
+        3.346668837320067,
+        3.346668837320067,
+        3.346668837320067
+      ],
+      "median_us": 304.4037,
+      "min_us": 287.8241,
+      "max_us": 307.51914
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        261.54098999999997,
+        281.77340000000004,
+        249.55089999999998,
+        272.75317,
+        245.01767999999998
+      ],
+      "final_losses": [
+        0.9639557003974915,
+        0.9639557003974915,
+        0.9639557003974915,
+        0.9639557003974915,
+        0.9639557003974915
+      ],
+      "weight_sums": [
+        3.346668850248534,
+        3.346668850248534,
+        3.346668850248534,
+        3.346668850248534,
+        3.346668850248534
+      ],
+      "median_us": 261.54098999999997,
+      "min_us": 245.01767999999998,
+      "max_us": 281.77340000000004
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        485.13371,
+        503.21945,
+        489.51317,
+        488.21454,
+        766.48061
+      ],
+      "final_losses": [
+        0.9641491174697876,
+        0.9641491174697876,
+        0.9641491174697876,
+        0.9641491174697876,
+        0.9641491174697876
+      ],
+      "weight_sums": [
+        3.3566348561507766,
+        3.3566348561507766,
+        3.3566348561507766,
+        3.3566348561507766,
+        3.3566348561507766
+      ],
+      "median_us": 489.51317,
+      "min_us": 485.13371,
+      "max_us": 766.48061
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        433.25961,
+        465.12328,
+        438.01725,
+        440.16472,
+        446.05081
+      ],
+      "final_losses": [
+        0.9641491174697876,
+        0.9641491174697876,
+        0.9641491174697876,
+        0.9641491174697876,
+        0.9641491174697876
+      ],
+      "weight_sums": [
+        3.356634846099041,
+        3.356634846099041,
+        3.356634846099041,
+        3.356634846099041,
+        3.356634846099041
+      ],
+      "median_us": 440.16472,
+      "min_us": 433.25961,
+      "max_us": 465.12328
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        544.56325,
+        362.04416,
+        358.85043,
+        382.26218,
+        378.3218
+      ],
+      "final_losses": [
+        0.9978858232498169,
+        0.9978858232498169,
+        0.9978858232498169,
+        0.9978858232498169,
+        0.9978858232498169
+      ],
+      "weight_sums": [
+        -28.09269736945862,
+        -28.09269736945862,
+        -28.09269736945862,
+        -28.09269736945862,
+        -28.09269736945862
+      ],
+      "median_us": 378.3218,
+      "min_us": 358.85043,
+      "max_us": 544.56325
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        314.44055,
+        296.39557,
+        313.97293,
+        311.51292,
+        327.82347999999996
+      ],
+      "final_losses": [
+        0.9980315566062927,
+        0.9980315566062927,
+        0.9980315566062927,
+        0.9980315566062927,
+        0.9980315566062927
+      ],
+      "weight_sums": [
+        -28.06163629933144,
+        -28.06163629933144,
+        -28.06163629933144,
+        -28.06163629933144,
+        -28.06163629933144
+      ],
+      "median_us": 313.97293,
+      "min_us": 296.39557,
+      "max_us": 327.82347999999996
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        616.9894499999999,
+        610.4753199999999,
+        613.5973,
+        853.91338,
+        706.65273
+      ],
+      "final_losses": [
+        0.749686598777771,
+        0.749686598777771,
+        0.749686598777771,
+        0.749686598777771,
+        0.749686598777771
+      ],
+      "weight_sums": [
+        5.546937254897784,
+        5.546937254897784,
+        5.546937254897784,
+        5.546937254897784,
+        5.546937254897784
+      ],
+      "median_us": 616.9894499999999,
+      "min_us": 610.4753199999999,
+      "max_us": 853.91338
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        526.82413,
+        520.43614,
+        525.4098,
+        520.70841,
+        497.23388
+      ],
+      "final_losses": [
+        0.7501838207244873,
+        0.7501838207244873,
+        0.7501838207244873,
+        0.7501838207244873,
+        0.7501838207244873
+      ],
+      "weight_sums": [
+        5.59407876948535,
+        5.59407876948535,
+        5.59407876948535,
+        5.59407876948535,
+        5.59407876948535
+      ],
+      "median_us": 520.70841,
+      "min_us": 497.23388,
+      "max_us": 526.82413
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        681.97082,
+        439.73733000000004,
+        425.39726,
+        423.04399,
+        421.39164
+      ],
+      "final_losses": [
+        0.9754260182380676,
+        0.9754260182380676,
+        0.9754260182380676,
+        0.9754260182380676,
+        0.9754260182380676
+      ],
+      "weight_sums": [
+        -27.546342877787538,
+        -27.546342877787538,
+        -27.546342877787538,
+        -27.546342877787538,
+        -27.546342877787538
+      ],
+      "median_us": 425.39726,
+      "min_us": 421.39164,
+      "max_us": 681.97082
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        329.79719,
+        353.98103000000003,
+        347.25144,
+        348.20883000000003,
+        348.45628999999997
+      ],
+      "final_losses": [
+        1677.887451171875,
+        1677.887451171875,
+        1677.887451171875,
+        1677.887451171875,
+        1677.887451171875
+      ],
+      "weight_sums": [
+        -285.7554844240367,
+        -285.7554844240367,
+        -285.7554844240367,
+        -285.7554844240367,
+        -285.7554844240367
+      ],
+      "median_us": 348.20883000000003,
+      "min_us": 329.79719,
+      "max_us": 353.98103000000003
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        490.30314000000004,
+        712.84399,
+        494.46439000000004,
+        485.00758,
+        504.71709000000004
+      ],
+      "final_losses": [
+        0.9766359329223633,
+        0.9766359329223633,
+        0.9766359329223633,
+        0.9766359329223633,
+        0.9766359329223633
+      ],
+      "weight_sums": [
+        -27.750295699952403,
+        -27.750295699952403,
+        -27.750295699952403,
+        -27.750295699952403,
+        -27.750295699952403
+      ],
+      "median_us": 494.46439000000004,
+      "min_us": 485.00758,
+      "max_us": 712.84399
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        671.2563,
+        676.4394,
+        664.3998399999999,
+        616.52311,
+        620.75742
+      ],
+      "final_losses": [
+        0.7485343217849731,
+        0.7485343217849731,
+        0.7485343217849731,
+        0.7485343217849731,
+        0.7485343217849731
+      ],
+      "weight_sums": [
+        4.326455113841803,
+        4.326455113841803,
+        4.326455113841803,
+        4.326455113841803,
+        4.326455113841803
+      ],
+      "median_us": 664.3998399999999,
+      "min_us": 616.52311,
+      "max_us": 676.4394
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        589.87864,
+        586.37619,
+        560.63409,
+        525.78724,
+        522.80787
+      ],
+      "final_losses": [
+        0.16054755449295044,
+        0.16054755449295044,
+        0.16054755449295044,
+        0.16054755449295044,
+        0.16054755449295044
+      ],
+      "weight_sums": [
+        -9.328140361176338,
+        -9.328140361176338,
+        -9.328140361176338,
+        -9.328140361176338,
+        -9.328140361176338
+      ],
+      "median_us": 560.63409,
+      "min_us": 522.80787,
+      "max_us": 589.87864
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        740.8839,
+        736.9241800000001,
+        708.45812,
+        701.27538,
+        672.70121
+      ],
+      "final_losses": [
+        0.7438250780105591,
+        0.7438250780105591,
+        0.7438250780105591,
+        0.7438250780105591,
+        0.7438250780105591
+      ],
+      "weight_sums": [
+        4.742246890818933,
+        4.742246890818933,
+        4.742246890818933,
+        4.742246890818933,
+        4.742246890818933
+      ],
+      "median_us": 708.45812,
+      "min_us": 672.70121,
+      "max_us": 740.8839
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        448.66179,
+        474.05281,
+        444.53868,
+        444.30853,
+        443.35317
+      ],
+      "final_losses": [
+        0.9718782305717468,
+        0.9718782305717468,
+        0.9718782305717468,
+        0.9718782305717468,
+        0.9718782305717468
+      ],
+      "weight_sums": [
+        -27.163824720686534,
+        -27.163824720686534,
+        -27.163824720686534,
+        -27.163824720686534,
+        -27.163824720686534
+      ],
+      "median_us": 444.53868,
+      "min_us": 443.35317,
+      "max_us": 474.05281
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        328.88136,
+        350.9425,
+        338.94890999999996,
+        330.47364,
+        333.45025
+      ],
+      "final_losses": [
+        1182365568.0,
+        1182365568.0,
+        1182365568.0,
+        1182365568.0,
+        1182365568.0
+      ],
+      "weight_sums": [
+        -2798.1737321401015,
+        -2798.1737321401015,
+        -2798.1737321401015,
+        -2798.1737321401015,
+        -2798.1737321401015
+      ],
+      "median_us": 333.45025,
+      "min_us": 328.88136,
+      "max_us": 350.9425
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        665.5369300000001,
+        668.20914,
+        658.27201,
+        662.0695400000001,
+        659.54288
+      ],
+      "final_losses": [
+        0.7511086463928223,
+        0.7511086463928223,
+        0.7511086463928223,
+        0.7511086463928223,
+        0.7511086463928223
+      ],
+      "weight_sums": [
+        4.474868319732195,
+        4.474868319732195,
+        4.474868319732195,
+        4.474868319732195,
+        4.474868319732195
+      ],
+      "median_us": 662.0695400000001,
+      "min_us": 658.27201,
+      "max_us": 668.20914
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        528.8887,
+        529.44723,
+        527.16278,
+        530.58667,
+        526.43128
+      ],
+      "final_losses": [
+        0.2032807469367981,
+        0.2032807469367981,
+        0.2032807469367981,
+        0.2032807469367981,
+        0.2032807469367981
+      ],
+      "weight_sums": [
+        -70.89079907833366,
+        -70.89079907833366,
+        -70.89079907833366,
+        -70.89079907833366,
+        -70.89079907833366
+      ],
+      "median_us": 528.8887,
+      "min_us": 526.43128,
+      "max_us": 530.58667
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        311.63446999999996,
+        319.46477000000004,
+        322.14191999999997,
+        313.04548,
+        314.90846999999997
+      ],
+      "final_losses": [
+        0.9593565464019775,
+        0.9593565464019775,
+        0.9593565464019775,
+        0.9593565464019775,
+        0.9593565464019775
+      ],
+      "weight_sums": [
+        -25.748820842069108,
+        -25.748820842069108,
+        -25.748820842069108,
+        -25.748820842069108,
+        -25.748820842069108
+      ],
+      "median_us": 314.90846999999997,
+      "min_us": 311.63446999999996,
+      "max_us": 322.14191999999997
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        283.74788,
+        285.04609999999997,
+        278.08628999999996,
+        289.30053000000004,
+        283.86066999999997
+      ],
+      "final_losses": [
+        1206.999267578125,
+        1206.999267578125,
+        1206.999267578125,
+        1206.999267578125,
+        1206.999267578125
+      ],
+      "weight_sums": [
+        -268.0844616978429,
+        -268.0844616978429,
+        -268.0844616978429,
+        -268.0844616978429,
+        -268.0844616978429
+      ],
+      "median_us": 283.86066999999997,
+      "min_us": 278.08628999999996,
+      "max_us": 289.30053000000004
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        460.57907,
+        454.96432,
+        463.55599,
+        459.74207,
+        463.3478
+      ],
+      "final_losses": [
+        0.960270345211029,
+        0.960270345211029,
+        0.960270345211029,
+        0.960270345211029,
+        0.960270345211029
+      ],
+      "weight_sums": [
+        -25.963871358027973,
+        -25.963871358027973,
+        -25.963871358027973,
+        -25.963871358027973,
+        -25.963871358027973
+      ],
+      "median_us": 460.57907,
+      "min_us": 454.96432,
+      "max_us": 463.55599
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        523.50572,
+        521.37481,
+        525.22125,
+        528.81763,
+        530.74047
+      ],
+      "final_losses": [
+        0.7592446804046631,
+        0.7592446804046631,
+        0.7592446804046631,
+        0.7592446804046631,
+        0.7592446804046631
+      ],
+      "weight_sums": [
+        4.086023176409071,
+        4.086023176409071,
+        4.086023176409071,
+        4.086023176409071,
+        4.086023176409071
+      ],
+      "median_us": 525.22125,
+      "min_us": 521.37481,
+      "max_us": 530.74047
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        472.37577000000005,
+        505.44769,
+        474.17546999999996,
+        480.11003999999997,
+        482.38901
+      ],
+      "final_losses": [
+        0.17876094579696655,
+        0.17876094579696655,
+        0.17876094579696655,
+        0.17876094579696655,
+        0.17876094579696655
+      ],
+      "weight_sums": [
+        -10.74675547904917,
+        -10.74675547904917,
+        -10.74675547904917,
+        -10.74675547904917,
+        -10.74675547904917
+      ],
+      "median_us": 480.11003999999997,
+      "min_us": 472.37577000000005,
+      "max_us": 505.44769
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        673.18906,
+        674.5509000000001,
+        672.02799,
+        672.61692,
+        671.14572
+      ],
+      "final_losses": [
+        0.7550727128982544,
+        0.7550727128982544,
+        0.7550727128982544,
+        0.7550727128982544,
+        0.7550727128982544
+      ],
+      "weight_sums": [
+        4.028363502195134,
+        4.028363502195134,
+        4.028363502195134,
+        4.028363502195134,
+        4.028363502195134
+      ],
+      "median_us": 672.61692,
+      "min_us": 671.14572,
+      "max_us": 674.5509000000001
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        342.24469,
+        340.20167,
+        343.10571000000004,
+        338.70503,
+        340.46352
+      ],
+      "final_losses": [
+        1.9869011640548706,
+        1.9869011640548706,
+        1.9869011640548706,
+        1.9869011640548706,
+        1.9869011640548706
+      ],
+      "weight_sums": [
+        -54.387379709631205,
+        -54.387379709631205,
+        -54.387379709631205,
+        -54.387379709631205,
+        -54.387379709631205
+      ],
+      "median_us": 340.46352,
+      "min_us": 338.70503,
+      "max_us": 343.10571000000004
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        303.7002,
+        297.53218,
+        298.60208,
+        292.63945,
+        294.34961
+      ],
+      "final_losses": [
+        1.9869011640548706,
+        1.9869011640548706,
+        1.9869011640548706,
+        1.9869011640548706,
+        1.9869011640548706
+      ],
+      "weight_sums": [
+        -54.387379648396745,
+        -54.387379648396745,
+        -54.387379648396745,
+        -54.387379648396745,
+        -54.387379648396745
+      ],
+      "median_us": 297.53218,
+      "min_us": 292.63945,
+      "max_us": 303.7002
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        547.6504,
+        549.3365600000001,
+        548.33887,
+        552.01501,
+        545.3789300000001
+      ],
+      "final_losses": [
+        0.5084578394889832,
+        0.5084578394889832,
+        0.5084578394889832,
+        0.5084578394889832,
+        0.5084578394889832
+      ],
+      "weight_sums": [
+        7.726163590908982,
+        7.726163590908982,
+        7.726163590908982,
+        7.726163590908982,
+        7.726163590908982
+      ],
+      "median_us": 548.33887,
+      "min_us": 545.3789300000001,
+      "max_us": 552.01501
+    },
+    {
+      "model": "tiny",
+      "parameters": 2376,
+      "batch_size": 16,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        487.81822999999997,
+        498.80288,
+        491.61161,
+        493.30159999999995,
+        496.40227000000004
+      ],
+      "final_losses": [
+        0.5084578394889832,
+        0.5084578394889832,
+        0.5084578394889832,
+        0.5084578394889832,
+        0.5084578394889832
+      ],
+      "weight_sums": [
+        7.726163676823489,
+        7.726163676823489,
+        7.726163676823489,
+        7.726163676823489,
+        7.726163676823489
+      ],
+      "median_us": 493.30159999999995,
+      "min_us": 487.81822999999997,
+      "max_us": 498.80288
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        950.46071,
+        558.64508,
+        543.26512,
+        572.72385,
+        605.89693
+      ],
+      "final_losses": [
+        1.0610558986663818,
+        1.0610558986663818,
+        1.0610558986663818,
+        1.0610558986663818,
+        1.0610558986663818
+      ],
+      "weight_sums": [
+        -9.44589700761199,
+        -9.44589700761199,
+        -9.44589700761199,
+        -9.44589700761199,
+        -9.44589700761199
+      ],
+      "median_us": 572.72385,
+      "min_us": 543.26512,
+      "max_us": 950.46071
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        1672.00677,
+        1306.36861,
+        1285.1607900000001,
+        1285.93447,
+        1440.3745
+      ],
+      "final_losses": [
+        1.061057209968567,
+        1.061057209968567,
+        1.061057209968567,
+        1.061057209968567,
+        1.061057209968567
+      ],
+      "weight_sums": [
+        -9.445665911678589,
+        -9.445665911678589,
+        -9.445665911678589,
+        -9.445665911678589,
+        -9.445665911678589
+      ],
+      "median_us": 1306.36861,
+      "min_us": 1285.1607900000001,
+      "max_us": 1672.00677
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        1788.87929,
+        1772.17139,
+        1788.22065,
+        1792.38883,
+        2460.50413
+      ],
+      "final_losses": [
+        1.0614938735961914,
+        1.0614938735961914,
+        1.0614938735961914,
+        1.0614938735961914,
+        1.0614938735961914
+      ],
+      "weight_sums": [
+        -9.274286666046194,
+        -9.274286666046194,
+        -9.274286666046194,
+        -9.274286666046194,
+        -9.274286666046194
+      ],
+      "median_us": 1788.87929,
+      "min_us": 1772.17139,
+      "max_us": 2460.50413
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        2677.3767799999996,
+        2707.76575,
+        2674.5024500000004,
+        2676.72674,
+        2855.08978
+      ],
+      "final_losses": [
+        1.061495065689087,
+        1.061495065689087,
+        1.061495065689087,
+        1.061495065689087,
+        1.061495065689087
+      ],
+      "weight_sums": [
+        -9.274103087430646,
+        -9.274103087430646,
+        -9.274103087430646,
+        -9.274103087430646,
+        -9.274103087430646
+      ],
+      "median_us": 2677.3767799999996,
+      "min_us": 2674.5024500000004,
+      "max_us": 2855.08978
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        733.83538,
+        677.7476700000001,
+        719.75091,
+        735.7180500000001,
+        707.05953
+      ],
+      "final_losses": [
+        1.0617194175720215,
+        1.0617194175720215,
+        1.0617194175720215,
+        1.0617194175720215,
+        1.0617194175720215
+      ],
+      "weight_sums": [
+        -9.322438343538039,
+        -9.322438343538039,
+        -9.322438343538039,
+        -9.322438343538039,
+        -9.322438343538039
+      ],
+      "median_us": 719.75091,
+      "min_us": 677.7476700000001,
+      "max_us": 735.7180500000001
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        1929.9358,
+        1964.23307,
+        2102.55665,
+        1970.8737800000001,
+        1915.7058
+      ],
+      "final_losses": [
+        1.0617194175720215,
+        1.0617194175720215,
+        1.0617194175720215,
+        1.0617194175720215,
+        1.0617194175720215
+      ],
+      "weight_sums": [
+        -9.322438326455597,
+        -9.322438326455597,
+        -9.322438326455597,
+        -9.322438326455597,
+        -9.322438326455597
+      ],
+      "median_us": 1964.23307,
+      "min_us": 1915.7058,
+      "max_us": 2102.55665
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        2115.36096,
+        2083.46603,
+        2101.6316699999998,
+        2105.58802,
+        2124.8598500000003
+      ],
+      "final_losses": [
+        1.0620145797729492,
+        1.0620145797729492,
+        1.0620145797729492,
+        1.0620145797729492,
+        1.0620145797729492
+      ],
+      "weight_sums": [
+        -9.20532081663238,
+        -9.20532081663238,
+        -9.20532081663238,
+        -9.20532081663238,
+        -9.20532081663238
+      ],
+      "median_us": 2105.58802,
+      "min_us": 2083.46603,
+      "max_us": 2124.8598500000003
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3263.23807,
+        3551.7533399999998,
+        3235.25941,
+        3693.0861400000003,
+        3402.80762
+      ],
+      "final_losses": [
+        1.0620145797729492,
+        1.0620145797729492,
+        1.0620145797729492,
+        1.0620145797729492,
+        1.0620145797729492
+      ],
+      "weight_sums": [
+        -9.20532078314426,
+        -9.20532078314426,
+        -9.20532078314426,
+        -9.20532078314426,
+        -9.20532078314426
+      ],
+      "median_us": 3402.80762,
+      "min_us": 3235.25941,
+      "max_us": 3693.0861400000003
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        1226.41115,
+        1191.83203,
+        1297.8236200000001,
+        1244.6641499999998,
+        1154.58045
+      ],
+      "final_losses": [
+        4593.0283203125,
+        4593.0283203125,
+        4593.0283203125,
+        4593.0283203125,
+        4593.0283203125
+      ],
+      "weight_sums": [
+        -2157.7412474257044,
+        -2157.7412474257044,
+        -2157.7412474257044,
+        -2157.7412474257044,
+        -2157.7412474257044
+      ],
+      "median_us": 1226.41115,
+      "min_us": 1154.58045,
+      "max_us": 1297.8236200000001
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        1845.58946,
+        1823.47273,
+        2440.70675,
+        1761.06217,
+        1819.0011399999999
+      ],
+      "final_losses": [
+        4587.51025390625,
+        4587.51025390625,
+        4587.51025390625,
+        4587.51025390625,
+        4587.51025390625
+      ],
+      "weight_sums": [
+        -2158.360639962767,
+        -2158.360639962767,
+        -2158.360639962767,
+        -2158.360639962767,
+        -2158.360639962767
+      ],
+      "median_us": 1823.47273,
+      "min_us": 1761.06217,
+      "max_us": 2440.70675
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        3708.89698,
+        3816.57408,
+        3745.95938,
+        4002.6010499999998,
+        4028.63984
+      ],
+      "final_losses": [
+        0.1400635838508606,
+        0.1400635838508606,
+        0.1400635838508606,
+        0.1400635838508606,
+        0.1400635838508606
+      ],
+      "weight_sums": [
+        -39.48273253802745,
+        -39.48273253802745,
+        -39.48273253802745,
+        -39.48273253802745,
+        -39.48273253802745
+      ],
+      "median_us": 3816.57408,
+      "min_us": 3708.89698,
+      "max_us": 4028.63984
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3337.42708,
+        3459.1603,
+        3528.50439,
+        4018.6041099999998,
+        3408.3141499999997
+      ],
+      "final_losses": [
+        0.15414953231811523,
+        0.15414953231811523,
+        0.15414953231811523,
+        0.15414953231811523,
+        0.15414953231811523
+      ],
+      "weight_sums": [
+        -48.13225939308086,
+        -48.13225939308086,
+        -48.13225939308086,
+        -48.13225939308086,
+        -48.13225939308086
+      ],
+      "median_us": 3459.1603,
+      "min_us": 3337.42708,
+      "max_us": 4018.6041099999998
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        3041.2669300000002,
+        2675.6134700000002,
+        2610.96013,
+        2869.62758,
+        2643.24764
+      ],
+      "final_losses": [
+        3797.643798828125,
+        3797.643798828125,
+        3797.643798828125,
+        3797.643798828125,
+        3797.643798828125
+      ],
+      "weight_sums": [
+        -2053.972231212644,
+        -2053.972231212644,
+        -2053.972231212644,
+        -2053.972231212644,
+        -2053.972231212644
+      ],
+      "median_us": 2675.6134700000002,
+      "min_us": 2610.96013,
+      "max_us": 3041.2669300000002
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2541.40758,
+        2654.644,
+        2678.73354,
+        2575.0379500000004,
+        2553.852
+      ],
+      "final_losses": [
+        995625024.0,
+        995625024.0,
+        995625024.0,
+        995625024.0,
+        995625024.0
+      ],
+      "weight_sums": [
+        -19207.335035319466,
+        -19207.335035319466,
+        -19207.335035319466,
+        -19207.335035319466,
+        -19207.335035319466
+      ],
+      "median_us": 2575.0379500000004,
+      "min_us": 2541.40758,
+      "max_us": 2678.73354
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        1926.67302,
+        1872.40832,
+        1816.1433200000001,
+        1860.56172,
+        1933.04191
+      ],
+      "final_losses": [
+        3926.84912109375,
+        3926.84912109375,
+        3926.84912109375,
+        3926.84912109375,
+        3926.84912109375
+      ],
+      "weight_sums": [
+        -2067.0956569350715,
+        -2067.0956569350715,
+        -2067.0956569350715,
+        -2067.0956569350715,
+        -2067.0956569350715
+      ],
+      "median_us": 1872.40832,
+      "min_us": 1816.1433200000001,
+      "max_us": 1933.04191
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        4696.28538,
+        4458.4274000000005,
+        4756.90538,
+        4731.20701,
+        4693.1920199999995
+      ],
+      "final_losses": [
+        0.221603661775589,
+        0.221603661775589,
+        0.221603661775589,
+        0.221603661775589,
+        0.221603661775589
+      ],
+      "weight_sums": [
+        -304.80816650791667,
+        -304.80816650791667,
+        -304.80816650791667,
+        -304.80816650791667,
+        -304.80816650791667
+      ],
+      "median_us": 4696.28538,
+      "min_us": 4458.4274000000005,
+      "max_us": 4756.90538
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        5040.71664,
+        4737.33825,
+        4217.41694,
+        4189.0174,
+        3986.11672
+      ],
+      "final_losses": [
+        0.14556097984313965,
+        0.14556097984313965,
+        0.14556097984313965,
+        0.14556097984313965,
+        0.14556097984313965
+      ],
+      "weight_sums": [
+        -6873.25074620195,
+        -6873.25074620195,
+        -6873.25074620195,
+        -6873.25074620195,
+        -6873.25074620195
+      ],
+      "median_us": 4217.41694,
+      "min_us": 3986.11672,
+      "max_us": 5040.71664
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        4635.88625,
+        5116.37957,
+        5244.8419699999995,
+        4551.0978700000005,
+        4452.11811
+      ],
+      "final_losses": [
+        0.07000474631786346,
+        0.07000474631786346,
+        0.07000474631786346,
+        0.07000474631786346,
+        0.07000474631786346
+      ],
+      "weight_sums": [
+        72.47992361777415,
+        72.47992361777415,
+        72.47992361777415,
+        72.47992361777415,
+        72.47992361777415
+      ],
+      "median_us": 4635.88625,
+      "min_us": 4452.11811,
+      "max_us": 5244.8419699999995
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        3051.71548,
+        2702.73592,
+        2643.19266,
+        1801.58916,
+        2901.76312
+      ],
+      "final_losses": [
+        3600.1845703125,
+        3600.1845703125,
+        3600.1845703125,
+        3600.1845703125,
+        3600.1845703125
+      ],
+      "weight_sums": [
+        -2030.678404876775,
+        -2030.678404876775,
+        -2030.678404876775,
+        -2030.678404876775,
+        -2030.678404876775
+      ],
+      "median_us": 2702.73592,
+      "min_us": 1801.58916,
+      "max_us": 3051.71548
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2513.17519,
+        2585.75013,
+        3419.14858,
+        2670.96548,
+        2708.68754
+      ],
+      "final_losses": [
+        1529864666480640.0,
+        1529864666480640.0,
+        1529864666480640.0,
+        1529864666480640.0,
+        1529864666480640.0
+      ],
+      "weight_sums": [
+        -208382.5109907993,
+        -208382.5109907993,
+        -208382.5109907993,
+        -208382.5109907993,
+        -208382.5109907993
+      ],
+      "median_us": 2670.96548,
+      "min_us": 2513.17519,
+      "max_us": 3419.14858
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        4579.4561699999995,
+        4756.29895,
+        4401.294440000001,
+        4286.6115899999995,
+        4172.494
+      ],
+      "final_losses": [
+        0.2125811129808426,
+        0.2125811129808426,
+        0.2125811129808426,
+        0.2125811129808426,
+        0.2125811129808426
+      ],
+      "weight_sums": [
+        -270.80240097697106,
+        -270.80240097697106,
+        -270.80240097697106,
+        -270.80240097697106,
+        -270.80240097697106
+      ],
+      "median_us": 4401.294440000001,
+      "min_us": 4172.494,
+      "max_us": 4756.29895
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        4213.63329,
+        4114.89128,
+        4476.523450000001,
+        4251.10293,
+        4076.02065
+      ],
+      "final_losses": [
+        0.013002915307879448,
+        0.013002915307879448,
+        0.013002915307879448,
+        0.013002915307879448,
+        0.013002915307879448
+      ],
+      "weight_sums": [
+        -4413.021712135373,
+        -4413.021712135373,
+        -4413.021712135373,
+        -4413.021712135373,
+        -4413.021712135373
+      ],
+      "median_us": 4213.63329,
+      "min_us": 4076.02065,
+      "max_us": 4476.523450000001
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        2717.09493,
+        2795.0822799999996,
+        2867.06921,
+        2650.9577200000003,
+        2773.65423
+      ],
+      "final_losses": [
+        2874.77197265625,
+        2874.77197265625,
+        2874.77197265625,
+        2874.77197265625,
+        2874.77197265625
+      ],
+      "weight_sums": [
+        -1934.5196549023312,
+        -1934.5196549023312,
+        -1934.5196549023312,
+        -1934.5196549023312,
+        -1934.5196549023312
+      ],
+      "median_us": 2773.65423,
+      "min_us": 2650.9577200000003,
+      "max_us": 2867.06921
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2595.2545499999997,
+        2653.85152,
+        2436.8008999999997,
+        2445.5377799999997,
+        2428.6227200000003
+      ],
+      "final_losses": [
+        684187008.0,
+        684187008.0,
+        684187008.0,
+        684187008.0,
+        684187008.0
+      ],
+      "weight_sums": [
+        -18030.671872999268,
+        -18030.671872999268,
+        -18030.671872999268,
+        -18030.671872999268,
+        -18030.671872999268
+      ],
+      "median_us": 2445.5377799999997,
+      "min_us": 2428.6227200000003,
+      "max_us": 2653.85152
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        1741.87846,
+        1923.77207,
+        2027.79212,
+        2643.58234,
+        1939.04628
+      ],
+      "final_losses": [
+        2982.04345703125,
+        2982.04345703125,
+        2982.04345703125,
+        2982.04345703125,
+        2982.04345703125
+      ],
+      "weight_sums": [
+        -1948.2958277162143,
+        -1948.2958277162143,
+        -1948.2958277162143,
+        -1948.2958277162143,
+        -1948.2958277162143
+      ],
+      "median_us": 1939.04628,
+      "min_us": 1741.87846,
+      "max_us": 2643.58234
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        4311.308230000001,
+        4450.915660000001,
+        5394.06004,
+        4958.4819800000005,
+        4657.84858
+      ],
+      "final_losses": [
+        0.18876805901527405,
+        0.18876805901527405,
+        0.18876805901527405,
+        0.18876805901527405,
+        0.18876805901527405
+      ],
+      "weight_sums": [
+        -199.14939945910464,
+        -199.14939945910464,
+        -199.14939945910464,
+        -199.14939945910464,
+        -199.14939945910464
+      ],
+      "median_us": 4657.84858,
+      "min_us": 4311.308230000001,
+      "max_us": 5394.06004
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        4024.6899500000004,
+        4324.60979,
+        4253.4418,
+        4177.69736,
+        4176.09973
+      ],
+      "final_losses": [
+        0.14984793961048126,
+        0.14984793961048126,
+        0.14984793961048126,
+        0.14984793961048126,
+        0.14984793961048126
+      ],
+      "weight_sums": [
+        -7106.964702610438,
+        -7106.964702610438,
+        -7106.964702610438,
+        -7106.964702610438,
+        -7106.964702610438
+      ],
+      "median_us": 4177.69736,
+      "min_us": 4024.6899500000004,
+      "max_us": 4324.60979
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        4278.99104,
+        5324.011509999999,
+        5004.50936,
+        4991.05371,
+        4602.46135
+      ],
+      "final_losses": [
+        0.06591170281171799,
+        0.06591170281171799,
+        0.06591170281171799,
+        0.06591170281171799,
+        0.06591170281171799
+      ],
+      "weight_sums": [
+        93.28731663638315,
+        93.28731663638315,
+        93.28731663638315,
+        93.28731663638315,
+        93.28731663638315
+      ],
+      "median_us": 4991.05371,
+      "min_us": 4278.99104,
+      "max_us": 5324.011509999999
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        1366.91222,
+        2415.47025,
+        1292.37433,
+        1461.20444,
+        1444.4711100000002
+      ],
+      "final_losses": [
+        148389.890625,
+        148389.890625,
+        148389.890625,
+        148389.890625,
+        148389.890625
+      ],
+      "weight_sums": [
+        -3539.4967192516197,
+        -3539.4967192516197,
+        -3539.4967192516197,
+        -3539.4967192516197,
+        -3539.4967192516197
+      ],
+      "median_us": 1444.4711100000002,
+      "min_us": 1292.37433,
+      "max_us": 2415.47025
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2519.25464,
+        2740.85702,
+        2837.31918,
+        2601.37624,
+        2805.44935
+      ],
+      "final_losses": [
+        148389.890625,
+        148389.890625,
+        148389.890625,
+        148389.890625,
+        148389.890625
+      ],
+      "weight_sums": [
+        -3539.4967126662377,
+        -3539.4967126662377,
+        -3539.4967126662377,
+        -3539.4967126662377,
+        -3539.4967126662377
+      ],
+      "median_us": 2740.85702,
+      "min_us": 2519.25464,
+      "max_us": 2837.31918
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        4966.44347,
+        4103.45524,
+        4424.29389,
+        4210.445360000001,
+        4449.642900000001
+      ],
+      "final_losses": [
+        0.11975836753845215,
+        0.11975836753845215,
+        0.11975836753845215,
+        0.11975836753845215,
+        0.11975836753845215
+      ],
+      "weight_sums": [
+        -6214.452749922988,
+        -6214.452749922988,
+        -6214.452749922988,
+        -6214.452749922988,
+        -6214.452749922988
+      ],
+      "median_us": 4424.29389,
+      "min_us": 4103.45524,
+      "max_us": 4966.44347
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "scalar",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3970.6610699999997,
+        5070.59714,
+        3937.6650299999997,
+        3918.04268,
+        4331.18759
+      ],
+      "final_losses": [
+        0.11975837498903275,
+        0.11975837498903275,
+        0.11975837498903275,
+        0.11975837498903275,
+        0.11975837498903275
+      ],
+      "weight_sums": [
+        -6214.4527475803625,
+        -6214.4527475803625,
+        -6214.4527475803625,
+        -6214.4527475803625,
+        -6214.4527475803625
+      ],
+      "median_us": 3970.6610699999997,
+      "min_us": 3918.04268,
+      "max_us": 5070.59714
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        747.56499,
+        730.1950899999999,
+        704.46497,
+        720.86875,
+        681.47183
+      ],
+      "final_losses": [
+        1.061057448387146,
+        1.061057448387146,
+        1.061057448387146,
+        1.061057448387146,
+        1.061057448387146
+      ],
+      "weight_sums": [
+        -9.448214252625803,
+        -9.448214252625803,
+        -9.448214252625803,
+        -9.448214252625803,
+        -9.448214252625803
+      ],
+      "median_us": 720.86875,
+      "min_us": 681.47183,
+      "max_us": 747.56499
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        1420.94802,
+        1389.67265,
+        1390.45261,
+        1543.67928,
+        1569.19595
+      ],
+      "final_losses": [
+        1.061072826385498,
+        1.061072826385498,
+        1.061072826385498,
+        1.061072826385498,
+        1.061072826385498
+      ],
+      "weight_sums": [
+        -9.444967449118948,
+        -9.444967449118948,
+        -9.444967449118948,
+        -9.444967449118948,
+        -9.444967449118948
+      ],
+      "median_us": 1420.94802,
+      "min_us": 1389.67265,
+      "max_us": 1569.19595
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        2145.24825,
+        2435.05339,
+        3178.33153,
+        2140.70307,
+        1970.82661
+      ],
+      "final_losses": [
+        1.061495304107666,
+        1.061495304107666,
+        1.061495304107666,
+        1.061495304107666,
+        1.061495304107666
+      ],
+      "weight_sums": [
+        -9.276529576755692,
+        -9.276529576755692,
+        -9.276529576755692,
+        -9.276529576755692,
+        -9.276529576755692
+      ],
+      "median_us": 2145.24825,
+      "min_us": 1970.82661,
+      "max_us": 3178.33153
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGD",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3195.1678500000003,
+        3112.77051,
+        3298.37444,
+        2786.2641,
+        2758.58126
+      ],
+      "final_losses": [
+        1.061509132385254,
+        1.061509132385254,
+        1.061509132385254,
+        1.061509132385254,
+        1.061509132385254
+      ],
+      "weight_sums": [
+        -9.27412891089493,
+        -9.27412891089493,
+        -9.27412891089493,
+        -9.27412891089493,
+        -9.27412891089493
+      ],
+      "median_us": 3112.77051,
+      "min_us": 2758.58126,
+      "max_us": 3298.37444
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        816.69986,
+        800.31322,
+        819.65635,
+        817.24765,
+        911.91547
+      ],
+      "final_losses": [
+        1.061719536781311,
+        1.061719536781311,
+        1.061719536781311,
+        1.061719536781311,
+        1.061719536781311
+      ],
+      "weight_sums": [
+        -9.322417308497194,
+        -9.322417308497194,
+        -9.322417308497194,
+        -9.322417308497194,
+        -9.322417308497194
+      ],
+      "median_us": 817.24765,
+      "min_us": 800.31322,
+      "max_us": 911.91547
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        1947.74304,
+        1958.8628899999999,
+        1965.22935,
+        1951.15382,
+        1958.51556
+      ],
+      "final_losses": [
+        1.061719536781311,
+        1.061719536781311,
+        1.061719536781311,
+        1.061719536781311,
+        1.061719536781311
+      ],
+      "weight_sums": [
+        -9.322417291229215,
+        -9.322417291229215,
+        -9.322417291229215,
+        -9.322417291229215,
+        -9.322417291229215
+      ],
+      "median_us": 1958.51556,
+      "min_us": 1947.74304,
+      "max_us": 1965.22935
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        2229.4726800000003,
+        2155.37122,
+        2161.33196,
+        2164.24258,
+        2160.2530899999997
+      ],
+      "final_losses": [
+        1.0620146989822388,
+        1.0620146989822388,
+        1.0620146989822388,
+        1.0620146989822388,
+        1.0620146989822388
+      ],
+      "weight_sums": [
+        -9.205302515703217,
+        -9.205302515703217,
+        -9.205302515703217,
+        -9.205302515703217,
+        -9.205302515703217
+      ],
+      "median_us": 2161.33196,
+      "min_us": 2155.37122,
+      "max_us": 2229.4726800000003
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "SGDm",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3735.96173,
+        3407.72622,
+        3447.57298,
+        2980.28606,
+        3516.0734300000004
+      ],
+      "final_losses": [
+        1.0620146989822388,
+        1.0620146989822388,
+        1.0620146989822388,
+        1.0620146989822388,
+        1.0620146989822388
+      ],
+      "weight_sums": [
+        -9.205302519526668,
+        -9.205302519526668,
+        -9.205302519526668,
+        -9.205302519526668,
+        -9.205302519526668
+      ],
+      "median_us": 3447.57298,
+      "min_us": 2980.28606,
+      "max_us": 3735.96173
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        1295.85273,
+        1289.52701,
+        1296.7127,
+        1311.14122,
+        1284.57508
+      ],
+      "final_losses": [
+        4569.79345703125,
+        4569.79345703125,
+        4569.79345703125,
+        4569.79345703125,
+        4569.79345703125
+      ],
+      "weight_sums": [
+        -2157.1447921094978,
+        -2157.1447921094978,
+        -2157.1447921094978,
+        -2157.1447921094978,
+        -2157.1447921094978
+      ],
+      "median_us": 1295.85273,
+      "min_us": 1284.57508,
+      "max_us": 1311.14122
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        1756.73498,
+        1745.62686,
+        1746.08461,
+        1749.54411,
+        1777.87815
+      ],
+      "final_losses": [
+        4564.54052734375,
+        4564.54052734375,
+        4564.54052734375,
+        4564.54052734375,
+        4564.54052734375
+      ],
+      "weight_sums": [
+        -2157.7649736987514,
+        -2157.7649736987514,
+        -2157.7649736987514,
+        -2157.7649736987514,
+        -2157.7649736987514
+      ],
+      "median_us": 1749.54411,
+      "min_us": 1745.62686,
+      "max_us": 1777.87815
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        3776.28262,
+        5177.01362,
+        3761.24291,
+        3739.99332,
+        3814.21948
+      ],
+      "final_losses": [
+        0.18199846148490906,
+        0.18199846148490906,
+        0.18199846148490906,
+        0.18199846148490906,
+        0.18199846148490906
+      ],
+      "weight_sums": [
+        -11.000175805316758,
+        -11.000175805316758,
+        -11.000175805316758,
+        -11.000175805316758,
+        -11.000175805316758
+      ],
+      "median_us": 3776.28262,
+      "min_us": 3739.99332,
+      "max_us": 5177.01362
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "RMSProp",
+      "meta": "RMSProp",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3330.33568,
+        3693.99299,
+        3324.2978700000003,
+        3360.87395,
+        3493.53895
+      ],
+      "final_losses": [
+        0.13063611090183258,
+        0.13063611090183258,
+        0.13063611090183258,
+        0.13063611090183258,
+        0.13063611090183258
+      ],
+      "weight_sums": [
+        -77.24162073788102,
+        -77.24162073788102,
+        -77.24162073788102,
+        -77.24162073788102,
+        -77.24162073788102
+      ],
+      "median_us": 3360.87395,
+      "min_us": 3324.2978700000003,
+      "max_us": 3693.99299
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        2843.6035,
+        2737.94886,
+        2725.74478,
+        3236.646,
+        2740.59575
+      ],
+      "final_losses": [
+        3783.351318359375,
+        3783.351318359375,
+        3783.351318359375,
+        3783.351318359375,
+        3783.351318359375
+      ],
+      "weight_sums": [
+        -2053.923073713084,
+        -2053.923073713084,
+        -2053.923073713084,
+        -2053.923073713084,
+        -2053.923073713084
+      ],
+      "median_us": 2740.59575,
+      "min_us": 2725.74478,
+      "max_us": 3236.646
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2784.73865,
+        2508.50738,
+        2677.3724700000002,
+        2698.41542,
+        2519.60019
+      ],
+      "final_losses": [
+        991649088.0,
+        991649088.0,
+        991649088.0,
+        991649088.0,
+        991649088.0
+      ],
+      "weight_sums": [
+        -19207.156472593488,
+        -19207.156472593488,
+        -19207.156472593488,
+        -19207.156472593488,
+        -19207.156472593488
+      ],
+      "median_us": 2677.3724700000002,
+      "min_us": 2508.50738,
+      "max_us": 2784.73865
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        2242.9334700000004,
+        1917.18788,
+        1886.32079,
+        2124.0438599999998,
+        1897.3870200000001
+      ],
+      "final_losses": [
+        3919.476806640625,
+        3919.476806640625,
+        3919.476806640625,
+        3919.476806640625,
+        3919.476806640625
+      ],
+      "weight_sums": [
+        -2067.0770057680575,
+        -2067.0770057680575,
+        -2067.0770057680575,
+        -2067.0770057680575,
+        -2067.0770057680575
+      ],
+      "median_us": 1917.18788,
+      "min_us": 1886.32079,
+      "max_us": 2242.9334700000004
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        4433.987230000001,
+        5627.904030000001,
+        4394.16822,
+        5127.527480000001,
+        4509.53638
+      ],
+      "final_losses": [
+        0.23433804512023926,
+        0.23433804512023926,
+        0.23433804512023926,
+        0.23433804512023926,
+        0.23433804512023926
+      ],
+      "weight_sums": [
+        -330.5650997707062,
+        -330.5650997707062,
+        -330.5650997707062,
+        -330.5650997707062,
+        -330.5650997707062
+      ],
+      "median_us": 4509.53638,
+      "min_us": 4394.16822,
+      "max_us": 5627.904030000001
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3974.02996,
+        3932.61396,
+        3950.8682400000002,
+        4004.9628700000003,
+        4438.4618
+      ],
+      "final_losses": [
+        0.14548319578170776,
+        0.14548319578170776,
+        0.14548319578170776,
+        0.14548319578170776,
+        0.14548319578170776
+      ],
+      "weight_sums": [
+        -7101.727710623384,
+        -7101.727710623384,
+        -7101.727710623384,
+        -7101.727710623384,
+        -7101.727710623384
+      ],
+      "median_us": 3974.02996,
+      "min_us": 3932.61396,
+      "max_us": 4438.4618
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        4413.07388,
+        4603.18169,
+        4363.408820000001,
+        4382.80922,
+        4670.65653
+      ],
+      "final_losses": [
+        0.07131478935480118,
+        0.07131478935480118,
+        0.07131478935480118,
+        0.07131478935480118,
+        0.07131478935480118
+      ],
+      "weight_sums": [
+        58.30800177042036,
+        58.30800177042036,
+        58.30800177042036,
+        58.30800177042036,
+        58.30800177042036
+      ],
+      "median_us": 4413.07388,
+      "min_us": 4363.408820000001,
+      "max_us": 4670.65653
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        3190.32018,
+        3002.45592,
+        2866.9237599999997,
+        2862.3591,
+        2857.06192
+      ],
+      "final_losses": [
+        3590.34423828125,
+        3590.34423828125,
+        3590.34423828125,
+        3590.34423828125,
+        3590.34423828125
+      ],
+      "weight_sums": [
+        -2030.5844782868899,
+        -2030.5844782868899,
+        -2030.5844782868899,
+        -2030.5844782868899,
+        -2030.5844782868899
+      ],
+      "median_us": 2866.9237599999997,
+      "min_us": 2857.06192,
+      "max_us": 3190.32018
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2966.0535800000002,
+        2626.31008,
+        2610.70391,
+        2607.93869,
+        2612.75127
+      ],
+      "final_losses": [
+        1459251377602560.0,
+        1459251377602560.0,
+        1459251377602560.0,
+        1459251377602560.0,
+        1459251377602560.0
+      ],
+      "weight_sums": [
+        -207957.9531264546,
+        -207957.9531264546,
+        -207957.9531264546,
+        -207957.9531264546,
+        -207957.9531264546
+      ],
+      "median_us": 2612.75127,
+      "min_us": 2607.93869,
+      "max_us": 2966.0535800000002
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        5840.40912,
+        4608.400030000001,
+        4590.06857,
+        5432.05955,
+        4659.33847
+      ],
+      "final_losses": [
+        0.19881844520568848,
+        0.19881844520568848,
+        0.19881844520568848,
+        0.19881844520568848,
+        0.19881844520568848
+      ],
+      "weight_sums": [
+        -261.75962870735975,
+        -261.75962870735975,
+        -261.75962870735975,
+        -261.75962870735975,
+        -261.75962870735975
+      ],
+      "median_us": 4659.33847,
+      "min_us": 4590.06857,
+      "max_us": 5840.40912
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "Adam",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        4261.36578,
+        4230.9401100000005,
+        4126.18127,
+        4180.37517,
+        4153.26022
+      ],
+      "final_losses": [
+        0.013671360909938812,
+        0.013671360909938812,
+        0.013671360909938812,
+        0.013671360909938812,
+        0.013671360909938812
+      ],
+      "weight_sums": [
+        -4557.258573886224,
+        -4557.258573886224,
+        -4557.258573886224,
+        -4557.258573886224,
+        -4557.258573886224
+      ],
+      "median_us": 4180.37517,
+      "min_us": 4126.18127,
+      "max_us": 4261.36578
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        2768.31462,
+        2785.5379,
+        2740.09362,
+        2753.24272,
+        2756.02795
+      ],
+      "final_losses": [
+        2874.77197265625,
+        2874.77197265625,
+        2874.77197265625,
+        2874.77197265625,
+        2874.77197265625
+      ],
+      "weight_sums": [
+        -1934.5196549023312,
+        -1934.5196549023312,
+        -1934.5196549023312,
+        -1934.5196549023312,
+        -1934.5196549023312
+      ],
+      "median_us": 2756.02795,
+      "min_us": 2740.09362,
+      "max_us": 2785.5379
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2516.37,
+        2527.34785,
+        2485.94854,
+        2484.42664,
+        2492.40125
+      ],
+      "final_losses": [
+        684187008.0,
+        684187008.0,
+        684187008.0,
+        684187008.0,
+        684187008.0
+      ],
+      "weight_sums": [
+        -18030.671872999268,
+        -18030.671872999268,
+        -18030.671872999268,
+        -18030.671872999268,
+        -18030.671872999268
+      ],
+      "median_us": 2492.40125,
+      "min_us": 2484.42664,
+      "max_us": 2527.34785
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "optimizer",
+      "implementation": "package_main",
+      "samples_us": [
+        2012.7705700000001,
+        2003.72277,
+        1996.11151,
+        2015.5264399999999,
+        1998.3508700000002
+      ],
+      "final_losses": [
+        2982.04345703125,
+        2982.04345703125,
+        2982.04345703125,
+        2982.04345703125,
+        2982.04345703125
+      ],
+      "weight_sums": [
+        -1948.2958277162143,
+        -1948.2958277162143,
+        -1948.2958277162143,
+        -1948.2958277162143,
+        -1948.2958277162143
+      ],
+      "median_us": 2003.72277,
+      "min_us": 1996.11151,
+      "max_us": 2015.5264399999999
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        5726.170349999999,
+        4523.345469999999,
+        4508.36596,
+        4481.963940000001,
+        9271.98323
+      ],
+      "final_losses": [
+        0.18876805901527405,
+        0.18876805901527405,
+        0.18876805901527405,
+        0.18876805901527405,
+        0.18876805901527405
+      ],
+      "weight_sums": [
+        -199.14939945910464,
+        -199.14939945910464,
+        -199.14939945910464,
+        -199.14939945910464,
+        -199.14939945910464
+      ],
+      "median_us": 4523.345469999999,
+      "min_us": 4481.963940000001,
+      "max_us": 9271.98323
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        4087.74232,
+        4082.74695,
+        4725.63818,
+        4079.03561,
+        4114.75102
+      ],
+      "final_losses": [
+        0.14984793961048126,
+        0.14984793961048126,
+        0.14984793961048126,
+        0.14984793961048126,
+        0.14984793961048126
+      ],
+      "weight_sums": [
+        -7106.964702610438,
+        -7106.964702610438,
+        -7106.964702610438,
+        -7106.964702610438,
+        -7106.964702610438
+      ],
+      "median_us": 4087.74232,
+      "min_us": 4079.03561,
+      "max_us": 4725.63818
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "AdamW",
+      "meta": "fixed",
+      "mode": "training",
+      "implementation": "package_main",
+      "samples_us": [
+        4771.09471,
+        4536.49823,
+        4665.24869,
+        5605.60031,
+        6876.19062
+      ],
+      "final_losses": [
+        0.06591170281171799,
+        0.06591170281171799,
+        0.06591170281171799,
+        0.06591170281171799,
+        0.06591170281171799
+      ],
+      "weight_sums": [
+        93.28731663638315,
+        93.28731663638315,
+        93.28731663638315,
+        93.28731663638315,
+        93.28731663638315
+      ],
+      "median_us": 4771.09471,
+      "min_us": 4536.49823,
+      "max_us": 6876.19062
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "algorithm3",
+      "samples_us": [
+        1344.0748,
+        1355.14983,
+        1349.9951999999998,
+        1437.5927900000002,
+        1366.14426
+      ],
+      "final_losses": [
+        147889.359375,
+        147889.359375,
+        147889.359375,
+        147889.359375,
+        147889.359375
+      ],
+      "weight_sums": [
+        -3539.485523837735,
+        -3539.485523837735,
+        -3539.485523837735,
+        -3539.485523837735,
+        -3539.485523837735
+      ],
+      "median_us": 1355.14983,
+      "min_us": 1344.0748,
+      "max_us": 1437.5927900000002
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "optimizer",
+      "implementation": "hf_main",
+      "samples_us": [
+        2526.00063,
+        2480.4079300000003,
+        3550.85718,
+        2695.85237,
+        2554.08828
+      ],
+      "final_losses": [
+        147889.359375,
+        147889.359375,
+        147889.359375,
+        147889.359375,
+        147889.359375
+      ],
+      "weight_sums": [
+        -3539.4855164878536,
+        -3539.4855164878536,
+        -3539.4855164878536,
+        -3539.4855164878536,
+        -3539.4855164878536
+      ],
+      "median_us": 2554.08828,
+      "min_us": 2480.4079300000003,
+      "max_us": 3550.85718
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "algorithm3",
+      "samples_us": [
+        3927.58363,
+        4938.8717400000005,
+        4552.50401,
+        4274.07073,
+        4298.076099999999
+      ],
+      "final_losses": [
+        0.1369500458240509,
+        0.1369500458240509,
+        0.1369500458240509,
+        0.1369500458240509,
+        0.1369500458240509
+      ],
+      "weight_sums": [
+        -5986.752407531196,
+        -5986.752407531196,
+        -5986.752407531196,
+        -5986.752407531196,
+        -5986.752407531196
+      ],
+      "median_us": 4298.076099999999,
+      "min_us": 3927.58363,
+      "max_us": 4938.8717400000005
+    },
+    {
+      "model": "wide",
+      "parameters": 336912,
+      "batch_size": 64,
+      "blocks": "layerwise",
+      "base": "Lion",
+      "meta": "Lion",
+      "mode": "training",
+      "implementation": "hf_main",
+      "samples_us": [
+        3810.07054,
+        3834.34277,
+        5189.83448,
+        4168.00186,
+        4138.78861
+      ],
+      "final_losses": [
+        0.13263849914073944,
+        0.13263849914073944,
+        0.13263849914073944,
+        0.13263849914073944,
+        0.13263849914073944
+      ],
+      "weight_sums": [
+        -6023.809832792089,
+        -6023.809832792089,
+        -6023.809832792089,
+        -6023.809832792089,
+        -6023.809832792089
+      ],
+      "median_us": 4138.78861,
+      "min_us": 3810.07054,
+      "max_us": 5189.83448
+    }
+  ]
+}

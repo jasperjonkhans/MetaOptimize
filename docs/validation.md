@@ -1,5 +1,9 @@
 # Offline validation and runtime
 
+For the new public `MetaOptimize` API, see the [Algorithm 3 validation report](algorithm3-validation.md)
+with current test results, benchmark commands and measured CPU runtimes. The
+reference environment below describes the earlier main-branch remediation.
+
 ## Reference CPU environment
 
 The remediation environment uses Python **3.13.5**, Torch **2.8.0+cpu**,

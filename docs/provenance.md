@@ -33,7 +33,7 @@ corrected sources.
 
 | Entry point | Active model/data/optimizer path |
 | --- | --- |
-| `meta_optimize/__init__.py` | public manual PyTorch optimizer in `optimizer.py` |
+| `meta_optimize/__init__.py` | public `MetaOptimize` in `optimizer.py`; [Algorithm 3 migration](algorithm3.md), based on main's experiment-HF |
 | `meta_optimize/MetaOptimize_AdamW_Lion_hg_jax.py` | separate optional Optax transformation |
 | `cifar10/train.py` | local `build_network.py`, `load_data.py`, `Optimizers/build_optimizer.py` |
 | `imagenet/train.py` | `torchvision.models` and torchvision datasets; `Optimizers/build_optimizer.py` |

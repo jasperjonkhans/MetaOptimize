@@ -1,39 +1,41 @@
+"""Hessian-free Algorithmus 3 mit 2x2-Approximation; siehe docs/algorithm3.md."""
 import math
 from numbers import Integral, Real
 
 import torch
-import torch.nn as nn
 
 
-class MetaOptimize_AdamW_Lion_hg:
-    """Manual dense PyTorch optimizer, not a ``torch.optim.Optimizer``.
+class MetaOptimize:
+    """Manual dense optimizer: backward(), then step(); no implicit backward.
 
-    Call backward(), then step(); step consumes p.grad without clearing it.
-    zero_grad() clears existing gradients to zero (not None). Missing gradients
-    skip weights, decay and per-parameter state. Fixed blocks still finish a meta
-    update when partially active; fully inactive blocks freeze all their state.
-
-    Variant ``package_adamw_lion_hg_v1`` stores bias-corrected AdamW moments:
-    m_hat_new = (1-q1)*m_hat_old + q1*g, q1 = (1-b1)/(1-b1**step)
-    (and analogously v_hat with b2 and g**2). Weights use the OLD block rate
-    alpha = exp(beta), with decoupled decay and denominator sqrt(v_hat)+eps.
-    For z = sum(h_old*g) over active members, Lion uses the NEW meta momentum:
-    M_new = meta_b1*M_old + (1-meta_b1)*z,
-    beta_new = beta_old + meta_stepsize*sign(meta_c1*M_new + (1-meta_c1)*z).
-    The trace is h_new = gamma*(1-alpha*decay)*h_old
-    + alpha*g/(sqrt(v_hat)+eps), not the full momentum/decay weight step.
-    Beta retains historical float32 precision; meta momentum follows gradient
-    accumulation precision. No native schedulers, parameter groups, closures
-    or automatic backward are supported.
+    Base: SGD, SGDm, RMSProp, AdamW, Lion. Meta: RMSProp, Adam, Lion, fixed.
+    Algorithm 3's printed OLD-moment timing is intentional, including AdamW
+    and meta-Adam. This is not torch.optim.AdamW. Only approximation="2x2"
+    and hessian_free=True are implemented. Blocks count parameter tensors.
+    Missing gradients freeze that parameter; inactive blocks freeze meta state.
+    Bias correction uses a global active-step clock, as in experiment HF.
+    Parameters must share a real floating dtype and device. See the specification
+    for the RMSProp extension, epsilon convention and checkpoint incompatibility.
     """
 
-    _VARIANT = 'package_adamw_lion_hg_v1'
-    _CONFIG_KEYS = ('meta_stepsize', 'alpha0', 'gamma', 'b1', 'b2',
-                    'meta_b1', 'meta_c1', 'weight_decay', 'eps')
+    _VARIANT = 'algorithm3_2x2_hf_old_moments_v1'
+    _CONFIG_KEYS = ('base', 'meta', 'approximation', 'hessian_free', 'alpha0',
+                    'meta_stepsize', 'gamma', 'b1', 'b2', 'c1', 'meta_b1',
+                    'meta_b2', 'meta_c1', 'weight_decay', 'eps')
 
     @staticmethod
-    def _validate_config(config):
-        for name in MetaOptimize_AdamW_Lion_hg._CONFIG_KEYS:
+    def _validate_modes(approximation, hessian_free):
+        if approximation != '2x2' or hessian_free is not True:
+            raise NotImplementedError('only approximation="2x2", hessian_free=True is implemented')
+
+    @classmethod
+    def _validate_config(cls, config):
+        cls._validate_modes(config['approximation'], config['hessian_free'])
+        if config['base'] not in ('SGD', 'SGDm', 'RMSProp', 'AdamW', 'Lion'):
+            raise ValueError('unsupported base algorithm')
+        if config['meta'] not in ('RMSProp', 'Adam', 'Lion', 'fixed'):
+            raise ValueError('unsupported meta algorithm')
+        for name in cls._CONFIG_KEYS[4:]:
             value = config[name]
             if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
                 raise ValueError(f'{name} must be a finite real number')
@@ -56,9 +58,15 @@ class MetaOptimize_AdamW_Lion_hg:
             raise ValueError('block sizes must be positive integers summing to the parameter count')
         return tuple(int(n) for n in blocks)
 
-    def __init__(self, params, meta_stepsize=1e-3, alpha0=1e-3,
+    def __init__(self, params, *, base='AdamW', meta='Lion', approximation='2x2',
+                 hessian_free=True, alpha0=1e-3, meta_stepsize=1e-3,
                  stepsize_blocks='scalar', gamma=0.9999, b1=0.9, b2=0.999,
-                 meta_b1=0.99, meta_c1=0.9, weight_decay=0.0):
+                 c1=0.9, meta_b1=0.99, meta_b2=0.999, meta_c1=0.9,
+                 weight_decay=0.0, eps=1e-8):
+        # Modi vor dem Konsum eines Parameter-Generators oder einer Zustandsanlage prüfen.
+        self._validate_modes(approximation, hessian_free)
+        config = {key: value for key, value in locals().items() if key in self._CONFIG_KEYS}
+        self._validate_config(config)
         params = list(params)
         if not params:
             raise ValueError('params must be nonempty')
@@ -67,261 +75,185 @@ class MetaOptimize_AdamW_Lion_hg:
             raise ValueError('params must be dense floating-point tensors')
         if len({id(p) for p in params}) != len(params):
             raise ValueError('params must not contain duplicate tensors')
-        config = dict(meta_stepsize=meta_stepsize, alpha0=alpha0, gamma=gamma,
-                      b1=b1, b2=b2, meta_b1=meta_b1, meta_c1=meta_c1,
-                      weight_decay=weight_decay, eps=1e-8)
-        self._validate_config(config)
+        if any(p.device != params[0].device or p.dtype != params[0].dtype for p in params):
+            raise ValueError('params must share dtype and device')
         if isinstance(stepsize_blocks, str):
             if stepsize_blocks == 'scalar':
-                blocks = [len(params)]
+                stepsize_blocks = [len(params)]
             elif stepsize_blocks == 'layerwise':
-                blocks = [1] * len(params)
+                stepsize_blocks = [1] * len(params)
             else:
                 raise ValueError('stepsize_blocks must be scalar, layerwise, or a list of sizes')
+        blocks = self._validate_blocks(stepsize_blocks, len(params))
+        self.params, self._block_sizes = params, blocks
+        for key, value in config.items():
+            setattr(self, key, value)
+        self.step_count = 0
+        self.state = {p: {key: torch.zeros_like(p) for key in ('m', 'v', 'h')} for p in params}
+        self.meta_state = [dict(beta=params[0].new_tensor(math.log(alpha0)),
+                                m=params[0].new_zeros(()), v=params[0].new_zeros(())) for _ in blocks]
+
+        self._validate_modes(approximation, hessian_free)
+
+    def _adam_direction(self, state, b1, b2):
+        # Alte EMA-Momente, aber Bias-Faktoren mit dem gedruckten Index t (nicht t-1).
+        m_hat = state['m'] / (1 - b1 ** self.step_count)
+        v_hat = state['v'] / (1 - b2 ** self.step_count)
+        return m_hat / (v_hat.sqrt() + self.eps)
+
+    def _rms_direction(self, grad, state, b2):
+        # RMSProp-Erweiterung: aktuelles zweites Moment, bias-korrigiert wie bei HF.
+        state['v'].mul_(b2).addcmul_(grad, grad, value=1 - b2)
+        return grad / ((state['v'] / (1 - b2 ** self.step_count)).sqrt() + self.eps)
+
+    def _base_update(self, p, grad, state, alpha):
+        alg, moment = self.base, state['m']
+        if alg == 'SGD':
+            direction = grad
+        elif alg == 'SGDm':
+            direction = moment
+        elif alg == 'Lion':
+            direction = (self.c1 * moment + (1 - self.c1) * grad).sign()
+        elif alg == 'RMSProp':
+            direction = self._rms_direction(grad, state, self.b2)
         else:
-            blocks = stepsize_blocks
-        blocks = self._validate_blocks(blocks, len(params))
-        # All validation precedes state allocation; no parameter is mutated here.
-        self.params = params
-        self._block_sizes = blocks
-        for name, value in config.items():
-            setattr(self, name, float(value))
-        self.state = {p: dict(step=0, base_momentum=torch.zeros_like(p),
-                              base_normalizer=torch.zeros_like(p), h=torch.zeros_like(p))
-                      for p in params}
-        self.meta_state = []
-        offset = 0
-        for size in blocks:
-            device = params[offset].device
-            self.meta_state.append(dict(num_layers_in_this_block=size,
-                                        meta_momentum=torch.tensor(0., dtype=torch.float32, device=device),
-                                        beta=torch.tensor(math.log(alpha0), dtype=torch.float32, device=device)))
-            offset += size
+            direction = self._adam_direction(state, self.b1, self.b2)
+        # Tatsächlicher Gewichtsschritt Δw, einschließlich entkoppeltem Weight Decay.
+        delta = direction.mul(-alpha)
+        if self.weight_decay:
+            delta.addcmul_(p, alpha, value=-self.weight_decay)
+        # Momente erst NACH der Richtungswahl fortschreiben: m[t+1] = ρ m[t] + (1-ρ)g.
+        if alg in ('SGDm', 'Lion', 'AdamW'):
+            moment.mul_(self.b1).add_(grad, alpha=1 - self.b1)
+        if alg == 'AdamW':
+            state['v'].mul_(self.b2).addcmul_(grad, grad, value=1 - self.b2)
+        p.add_(delta)
+        # HF-Trace: h[t+1] = γ(1-κ α[t])h[t] + Δw, NICHT nur der normierte Gradient.
+        state['h'].mul_(self.gamma * (1 - self.weight_decay * alpha)).add_(delta)
+
+    def _meta_update(self, state, z):
+        if self.meta == 'fixed':
+            return
+        if self.meta == 'Lion':
+            direction = (self.meta_c1 * state['m'] + (1 - self.meta_c1) * z).sign()
+        elif self.meta == 'Adam':
+            direction = self._adam_direction(state, self.meta_b1, self.meta_b2)
+        else:
+            direction = self._rms_direction(z, state, self.meta_b2)
+        # Meta-Abstieg auf β: negatives Vorzeichen passend zum vorzeichenbehafteten Trace.
+        state['beta'].add_(direction, alpha=-self.meta_stepsize)
+        if self.meta in ('Lion', 'Adam'):
+            state['m'].mul_(self.meta_b1).add_(z, alpha=1 - self.meta_b1)
+        if self.meta == 'Adam':
+            state['v'].mul_(self.meta_b2).addcmul_(z, z, value=1 - self.meta_b2)
 
     @torch.no_grad()
     def step(self):
-        """Apply one update using existing dense gradients; reject sparse atomically."""
+        """Consume existing gradients without clearing them; reject unsupported modes atomically."""
         if any(p.grad is not None and p.grad.layout != torch.strided for p in self.params):
             raise ValueError('sparse gradients are not supported')
+        if not any(p.grad is not None for p in self.params):
+            return
+        self.step_count += 1
         offset = 0
         for size, meta_state in zip(self._block_sizes, self.meta_state):
-            members = self.params[offset:offset + size]
+            active = [p for p in self.params[offset:offset + size] if p.grad is not None]
             offset += size
-            active = [p for p in members if p.grad is not None]
             if not active:
                 continue
-            beta = meta_state['beta']
-            alpha = torch.exp(beta)
-            meta_grad = 0.0
+            # α[t] und z = <h[t], g[t]> müssen vor Gewichts-, Trace- und Meta-Update feststehen.
+            alpha = meta_state['beta'].exp()
+            z = sum((torch.dot(self.state[p]['h'].reshape(-1), p.grad.reshape(-1)) for p in active),
+                    meta_state['beta'].new_zeros(()))
             for p in active:
-                grad = p.grad
-                state = self.state[p]
-                base_momentum = state['base_momentum']
-                base_normalizer = state['base_normalizer']
-                h = state['h']
-                state['step'] += 1
-                b1 = (1-self.b1)/(1-self.b1**state['step'])
-                b2 = (1-self.b2)/(1-self.b2**state['step'])
-                base_momentum.mul_(1-b1).add_(grad, alpha=b1)
-                base_normalizer.mul_(1-b2).addcmul_(grad, grad, value=b2)
-                if self.weight_decay > 0:
-                    p.add_(p, alpha=-alpha*self.weight_decay)
-                p.add_(base_momentum/(base_normalizer.sqrt()+self.eps), alpha=-alpha)
-                meta_grad += (h * grad).sum().to(beta.device)
-                h.mul_((self.gamma*(1-alpha*self.weight_decay)).item()).add_(
-                    grad/(base_normalizer.sqrt()+self.eps), alpha=alpha)
-            momentum = self.meta_b1 * meta_state['meta_momentum'] + (1-self.meta_b1) * meta_grad
-            update = self.meta_c1 * momentum + (1-self.meta_c1) * meta_grad
-            beta.add_(self.meta_stepsize * update.sign())
-            meta_state['meta_momentum'] = momentum
+                self._base_update(p, p.grad, self.state[p], alpha)
+            self._meta_update(meta_state, z)
 
-    def zero_grad(self):
-        """Clear existing gradients to zero; preserve missing gradients as None."""
+    def zero_grad(self, set_to_none=True):
+        """Clear gradients; a zero gradient is active, None is not."""
         for p in self.params:
             if p.grad is not None:
-                p.grad.detach_()
-                p.grad.zero_()
+                if set_to_none:
+                    p.grad = None
+                else:
+                    p.grad.detach_()
+                    p.grad.zero_()
+
+    def get_learning_rates(self):
+        """One rate per block, for the NEXT step (conversion may synchronize a device)."""
+        return [s['beta'].exp().item() for s in self.meta_state]
 
     def state_dict(self):
-        """Return an independent v1 optimizer snapshot (not model weights or RNG).
+        """Independent optimizer snapshot; excludes weights, gradients and RNG."""
+        def clone(state):
+            return {k: v.detach().clone() for k, v in state.items()}
 
-        Parameters are identified by their supplied order and shapes. Save model
-        weights separately. This schema is not a native torch.optim state dict.
-        """
-        return dict(version=1, variant=self._VARIANT,
+        return dict(version=1, variant=self._VARIANT, step_count=self.step_count,
                     param_shapes=[tuple(p.shape) for p in self.params],
                     block_sizes=list(self._block_sizes),
                     hyperparameters={k: getattr(self, k) for k in self._CONFIG_KEYS},
-                    state=[{k: v.detach().clone() if isinstance(v, torch.Tensor) else v
-                            for k, v in self.state[p].items()} for p in self.params],
-                    meta_state=[{k: v.detach().clone() if isinstance(v, torch.Tensor) else v
-                                 for k, v in s.items()} for s in self.meta_state])
+                    state=[clone(self.state[p]) for p in self.params],
+                    meta_state=[clone(s) for s in self.meta_state])
 
     @torch.no_grad()
     def load_state_dict(self, checkpoint):
-        """Atomically restore v1 state AND hyperparameters, without input aliasing.
+        """Restore state AND configuration atomically; reject historical checkpoints.
 
-        Ordered shapes and block sizes must match. Base tensors follow destination
-        parameter dtype/device; beta stays float32 and meta momentum retains its
-        saved precision, both on each block's device.
-        Same-shaped parameter reordering cannot be detected; callers must preserve
-        order. Model weights, gradients and RNG are not loaded.
+        Shapes/block sizes must match; preserve parameter order. Tensors are copied
+        to the destination dtype/device. Same-shaped reorderings cannot be detected.
         """
+        self._validate_modes(self.approximation, self.hessian_free)
+
         def fail(message):
             raise ValueError(f'invalid optimizer checkpoint: {message}')
 
         if not isinstance(checkpoint, dict) or set(checkpoint) != {
-                'version', 'variant', 'param_shapes', 'block_sizes',
+                'version', 'variant', 'step_count', 'param_shapes', 'block_sizes',
                 'hyperparameters', 'state', 'meta_state'}:
             fail('schema')
-        if type(checkpoint['version']) is not int or checkpoint['version'] != 1 or checkpoint['variant'] != self._VARIANT:
-            fail('unsupported version or variant')
-        if checkpoint['param_shapes'] != [tuple(p.shape) for p in self.params]:
-            fail('parameter layout mismatch')
-        blocks = self._validate_blocks(checkpoint['block_sizes'], len(self.params))
-        if blocks != self._block_sizes:
-            fail('block layout mismatch')
         config = checkpoint['hyperparameters']
         if not isinstance(config, dict) or set(config) != set(self._CONFIG_KEYS):
             fail('hyperparameters')
         self._validate_config(config)
+        if type(checkpoint['version']) is not int or checkpoint['version'] != 1 or checkpoint['variant'] != self._VARIANT:
+            fail('unsupported version or variant')
+        if checkpoint['param_shapes'] != [tuple(p.shape) for p in self.params]:
+            fail('parameter layout mismatch')
+        if self._validate_blocks(checkpoint['block_sizes'], len(self.params)) != self._block_sizes:
+            fail('block layout mismatch')
+        if type(checkpoint['step_count']) is not int or checkpoint['step_count'] < 0:
+            fail('step_count must be a nonnegative integer')
 
-        def tensor(value, shape, device, dtype):
-            if (not isinstance(value, torch.Tensor) or value.layout != torch.strided or
-                    not value.is_floating_point() or tuple(value.shape) != shape or
-                    not torch.isfinite(value).all().item()):
-                fail('state tensor shape, layout or value')
-            result = value.detach().to(device=device, dtype=dtype).clone()
-            if not torch.isfinite(result).all().item():
-                fail('state tensor is not representable in destination dtype')
+        def entries(saved, templates):
+            if not isinstance(saved, list) or len(saved) != len(templates):
+                fail('state count')
+            result = []
+            for entry, template in zip(saved, templates):
+                if not isinstance(entry, dict) or set(entry) != set(template):
+                    fail('state fields')
+                loaded = {}
+                for key, expected in template.items():
+                    value = entry[key]
+                    if (not isinstance(value, torch.Tensor) or value.layout != torch.strided or
+                            not value.is_floating_point() or value.shape != expected.shape or
+                            not torch.isfinite(value).all().item()):
+                        fail('state tensor shape, layout or value')
+                    value = value.detach().to(device=expected.device, dtype=expected.dtype).clone()
+                    if not torch.isfinite(value).all().item():
+                        fail('state tensor not representable in destination dtype')
+                    if key == 'v' and (value < 0).any().item():
+                        fail('negative second moment')
+                    if key == 'beta' and (not torch.isfinite(value.exp()).item() or value.exp().item() == 0):
+                        fail('unrepresentable learning rate')
+                    loaded[key] = value
+                result.append(loaded)
             return result
 
-        saved = checkpoint['state']
-        if not isinstance(saved, list) or len(saved) != len(self.params):
-            fail('parameter state count')
-        state = {}
-        for p, entry in zip(self.params, saved):
-            if not isinstance(entry, dict) or set(entry) != {'step', 'base_momentum', 'base_normalizer', 'h'}:
-                fail('parameter state fields')
-            if type(entry['step']) is not int or entry['step'] < 0:
-                fail('step must be a nonnegative integer')
-            state[p] = {'step': entry['step']}
-            for key in ('base_momentum', 'base_normalizer', 'h'):
-                state[p][key] = tensor(entry[key], tuple(p.shape), p.device, p.dtype)
-            if (state[p]['base_normalizer'] < 0).any().item():
-                fail('negative base normalizer')
-        saved_meta = checkpoint['meta_state']
-        if not isinstance(saved_meta, list) or len(saved_meta) != len(blocks):
-            fail('meta state count')
-        meta_state = []
-        offset = 0
-        for size, entry in zip(blocks, saved_meta):
-            if (not isinstance(entry, dict) or set(entry) != {'num_layers_in_this_block', 'beta', 'meta_momentum'} or
-                    type(entry['num_layers_in_this_block']) is not int or entry['num_layers_in_this_block'] != size):
-                fail('meta state layout')
-            device = self.params[offset].device
-            meta_state.append(dict(num_layers_in_this_block=size,
-                                   beta=tensor(entry['beta'], (), device, torch.float32),
-                                   meta_momentum=tensor(entry['meta_momentum'], (), device,
-                                                        entry['meta_momentum'].dtype if isinstance(entry['meta_momentum'], torch.Tensor) else torch.float32)))
-            offset += size
-        # Commit only after the entire checkpoint has passed validation.
-        for name, value in config.items():
-            setattr(self, name, float(value))
-        self.state = state
+        state = entries(checkpoint['state'], [self.state[p] for p in self.params])
+        meta_state = entries(checkpoint['meta_state'], self.meta_state)
+        # Erst nach vollständiger Prüfung übernehmen, ohne Aliasing des Checkpoints.
+        for key, value in config.items():
+            setattr(self, key, value)
+        self.step_count = checkpoint['step_count']
+        self.state = dict(zip(self.params, state))
         self.meta_state = meta_state
-
-
-# -----------------------------------------------------------------------------
-
-# --- Simple MLP model for MNIST ---
-def get_mlp(num_classes):
-    return nn.Sequential(
-        nn.Flatten(),
-        nn.Linear(28*28, 256),
-        nn.ReLU(),
-        nn.Linear(256, 256),
-        nn.ReLU(),
-        nn.Linear(256, num_classes)
-    )
-
-# --- Load MNIST data ---
-def get_mnist_dataloaders():
-    from torchvision import datasets, transforms
-    from torch.utils.data import DataLoader
-    transform = transforms.ToTensor()
-    train_set = datasets.MNIST(root='./data', train=True, download=True, transform=transform)
-    test_set = datasets.MNIST(root='./data', train=False, download=True, transform=transform)
-    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)
-    test_loader = DataLoader(test_set, batch_size=1000, shuffle=False)
-    return train_loader, test_loader
-
-# --- Evaluation function ---
-def evaluate(model, dataloader, device, criterion):
-    model.eval()
-    total_loss, correct, total = 0.0, 0, 0
-    with torch.no_grad():
-        for inputs, labels in dataloader:
-            inputs, labels = inputs.to(device), labels.to(device)
-            outputs = model(inputs)
-            loss = criterion(outputs, labels)
-            total_loss += loss.item() * inputs.size(0)
-            _, predicted = outputs.max(1)
-            correct += predicted.eq(labels).sum().item()
-            total += labels.size(0)
-    return total_loss / total, 100. * correct / total
-
-
-
-if __name__ == "__main__":
-    # Metaparameters
-    epochs = 50
-    meta_stepsize = 1e-3
-    alpha0 = 1e-3
-    stepsize_blocks = 'scalar' # 'scalar', 'blockwise', or [2, 2, 2]
-    b1, b2 = 0.9, 0.999
-    meta_b1, meta_c1 = 0.99, 0.9
-    weight_decay = 0.1
-    gamma = 0.9999
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-
-    # Data and model
-    trainloader, testloader = get_mnist_dataloaders()
-    model = get_mlp(num_classes=10).to(device)
-    criterion = nn.CrossEntropyLoss()
-
-    # Optimizer
-    optimizer = MetaOptimize_AdamW_Lion_hg(params=model.parameters(),
-                                           meta_stepsize=meta_stepsize,
-                                           alpha0=alpha0,
-                                           stepsize_blocks=stepsize_blocks,
-                                           gamma=gamma,
-                                           b1=b1, b2=b2,
-                                           meta_b1=meta_b1,
-                                           meta_c1=meta_c1,
-                                           weight_decay=weight_decay)
-    # Training loop
-    for epoch in range(epochs):
-        model.train()
-        total_loss, correct, total = 0.0, 0, 0
-        for inputs, labels in trainloader:
-            inputs, labels = inputs.to(device), labels.to(device)
-            optimizer.zero_grad()
-            outputs = model(inputs)
-            loss = criterion(outputs, labels)
-            loss.backward()
-            optimizer.step()
-
-            with torch.no_grad():
-                total_loss += loss.item() * inputs.size(0)
-                _, pred = outputs.max(1)
-                correct += pred.eq(labels).sum().item()
-                total += labels.size(0)
-
-        train_loss = total_loss / total
-        train_acc = 100. * correct / total
-        test_loss, test_acc = evaluate(model, testloader, device, criterion)
-
-        print(f"Epoch {epoch + 1}: Train Loss={train_loss:.4f}, Train Acc={train_acc:.2f}% | "
-              f"Test Loss={test_loss:.4f}, Test Acc={test_acc:.2f}%")
-    

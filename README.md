@@ -1,10 +1,17 @@
 # MetaOptimize
 
-Research code for online step-size adaptation. The public Python class is a
-specific AdamW-base/Lion-meta implementation, **not** a generic wrapper around
-any optimizer. The package, JAX implementation, and experimental HF optimizers
-preserve different historical update equations; see the versioned
-[optimizer specification](docs/optimizer-variants.md).
+Research code for online step-size adaptation. The public PyTorch API is
+`MetaOptimize`: a shared implementation of Algorithm 3 with independent base
+(SGD, SGDm, RMSProp, AdamW, Lion) and meta (RMSProp, Adam, Lion, fixed) rules.
+Only `approximation="2x2"` and `hessian_free=True` are implemented; both are
+defaults. Other modes raise `NotImplementedError` before state changes.
+
+The printed **old-moment** timing is intentional: AdamW is not PyTorch AdamW,
+and its first step only applies weight decay. See the
+[Algorithm 3 specification and migration](docs/algorithm3.md), including the
+explicit epsilon/RMSProp extensions and differences from the historical code.
+The unchanged experimental HF and optional JAX implementations remain research
+baselines, not alternate exports of the new API.
 
 ## Install and runtime
 
@@ -12,7 +19,6 @@ From the repository root:
 
 ```sh
 python -m pip install .                 # PyTorch library only
-python -m pip install '.[demo]'         # optional MNIST/Torchvision demo
 python -m pip install '.[jax]'          # optional JAX/Optax optimizer
 python -m pip install '.[experiments,test]' # offline experiment tests
 ```
@@ -39,11 +45,11 @@ The qualified JAX module import also loads the package's Torch export.
 
 ```python
 import torch
-from meta_optimize import MetaOptimize_AdamW_Lion_hg
+from meta_optimize import MetaOptimize
 
 model = torch.nn.Linear(3, 1)
-optimizer = MetaOptimize_AdamW_Lion_hg(
-    model.parameters(), alpha0=1e-3, meta_stepsize=1e-3,
+optimizer = MetaOptimize(
+    model.parameters(), base="AdamW", meta="Lion", alpha0=1e-3, meta_stepsize=1e-3,
     stepsize_blocks="scalar",
 )
 x, y = torch.ones(4, 3), torch.zeros(4, 1)
@@ -56,17 +62,19 @@ optimizer.step()
 This is a manual research optimizer, not a `torch.optim.Optimizer` subclass.
 Do not assume native scheduler, Trainer, GradScaler, closure, or dynamic
 `add_param_group` interoperability. Dense real parameters/gradients are the
-supported path; sparse gradients are unsupported. Groups count parameter
-**tensors**, not scalar elements: `scalar`, `layerwise`, or an explicit positive
-size list. `zero_grad()` zeroes existing gradients rather than setting them to
-`None`; absent gradients and zero-valued gradients have different state timing.
+supported path, with a shared dtype/device; sparse gradients are rejected before
+updates. Groups count parameter **tensors**, not scalar elements: `scalar`,
+`layerwise`, or an explicit positive size list. `zero_grad()` sets gradients to
+`None`; pass `set_to_none=False` to zero existing gradients instead. Missing and
+zero-valued gradients have different state timing.
 `state_dict()` / `load_state_dict()` preserve optimizer/meta state, not model,
 RNG or data position. A weight-only load is a warmstart, not optimizer-state resume.
 Experiment wrappers have a separate `step(model, loss=None)` protocol; do not
 substitute that interface for this class's `step()`.
 
-The optional MNIST example is `python -m meta_optimize.optimizer` and downloads
-data; it is not part of offline validation.
+The old class export and its checkpoint format are intentionally removed, not
+aliased. The example above replaces the embedded download-dependent MNIST demo.
+See [new test results and CPU timings](docs/algorithm3-validation.md).
 
 ## Experiments and tests
 

@@ -1,6 +1,6 @@
 [project]
 name = "meta-optimize"
-version = "0.1.0"
+version = "0.2.0"
 description = "Research implementations of online step-size adaptation"
 authors = [{ name="Saber Salehkaleybar", email="s.salehkaleybar@liacs.leidenuniv.nl" }]
 readme = "README.md"
@@ -8,7 +8,6 @@ requires-python = ">=3.9"
 dependencies = ["torch>=2.0"]
 
 [project.optional-dependencies]
-demo = ["torchvision>=0.15"]
 jax = ["jax>=0.6.2", "optax>=0.2.5", "chex>=0.1.90"]
 jax-demo = ["jax>=0.6.2", "optax>=0.2.5", "chex>=0.1.90", "dm-haiku", "tensorflow"]
 experiments = ["torch>=2.3", "numpy>=1.23", "torchvision>=0.15", "tensorboard>=2.13", "sentencepiece>=0.1.99", "requests>=2.31", "tqdm>=4.64"]
