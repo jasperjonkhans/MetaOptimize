@@ -137,7 +137,8 @@ def equation_check(classes, base, meta, blocks):
                 p.grad = torch.full_like(p, g * (i + 1))
             step()
         snapshots[label] = torch.cat([p.detach().flatten() for p in model.parameters()])
-    equivalent_hf = base in ('SGD', 'SGDm', 'Lion') and meta in ('Lion', 'fixed')
+    equivalent_hf = ((base in ('SGD', 'SGDm', 'Lion') and meta == 'Lion') or
+                     (base in ('SGD', 'Lion') and meta == 'fixed'))
     differences = {label: (values - snapshots['algorithm3']).abs().max().item()
                    for label, values in snapshots.items()}
     if equivalent_hf:
@@ -186,7 +187,7 @@ def main():
                       'Optimizer timing uses 8 precomputed gradient batches; training uses 8 seeded synthetic batches cyclically.',
                       'Every repetition resets initial weights and state; warmup is part of the trajectory, not measured.',
                       'Per-step wall time includes Python dispatch/timer overhead, excludes data loading and gradient assignment.',
-                      'Fixed still maintains traces; old package eta=0 still maintains Lion state.',
+                      'Fixed wraps native Torch base rules (local Lion), without traces/meta state; historical eta=0 still maintains both.',
                   ], equations={}, measurements=[])
     order_rng = random.Random(args.seed)
     for name in args.models:

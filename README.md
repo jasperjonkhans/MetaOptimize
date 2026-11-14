@@ -6,8 +6,10 @@ Research code for online step-size adaptation. The public PyTorch API is
 Only `approximation="2x2"` and `hessian_free=True` are implemented; both are
 defaults. Other modes raise `NotImplementedError` before state changes.
 
-The printed **old-moment** timing is intentional: AdamW is not PyTorch AdamW,
-and its first step only applies weight decay. See the
+For adaptive meta rules, the printed **old-moment** timing is intentional:
+AdamW is not PyTorch AdamW, and its first step only applies weight decay.
+With `meta="fixed"`, the class instead wraps the corresponding native Torch
+optimizer (local Lion implementation), with no traces or meta state. See the
 [Algorithm 3 specification and migration](docs/algorithm3.md), including the
 explicit epsilon/RMSProp extensions and differences from the historical code.
 The unchanged experimental HF and optional JAX implementations remain research
@@ -69,6 +71,11 @@ updates. Groups count parameter **tensors**, not scalar elements: `scalar`,
 zero-valued gradients have different state timing.
 `state_dict()` / `load_state_dict()` preserve optimizer/meta state, not model,
 RNG or data position. A weight-only load is a warmstart, not optimizer-state resume.
+With `meta="fixed"`, `base_optimizer` exposes the underlying Torch optimizer;
+`step`, `zero_grad`, learning-rate reporting and checkpoints stay available on
+the wrapper. SGDm uses Torch momentum `b1`, RMSprop uses `alpha=b2`, and AdamW
+uses `betas=(b1,b2)`. These are native Torch rules, not the adaptive path's
+old-moment rules. Fixed checkpoints from before this change are incompatible.
 Experiment wrappers have a separate `step(model, loss=None)` protocol; do not
 substitute that interface for this class's `step()`.
 

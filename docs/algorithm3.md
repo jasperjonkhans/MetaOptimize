@@ -18,7 +18,8 @@ stepsize_blocks="scalar", gamma=0.9999, b1=0.9, b2=0.999, c1=0.9,
 meta_b1=0.99, meta_b2=0.999, meta_c1=0.9, weight_decay=0, eps=1e-8)`
 
 - Base: `SGD`, `SGDm`, `RMSProp`, `AdamW`, `Lion` (Groß-/Kleinschreibung beachten).
-- Meta: `RMSProp`, `Adam`, `Lion`, `fixed`; alle 20 Kombinationen teilen einen Kern.
+- Meta: `RMSProp`, `Adam`, `Lion`, `fixed`; adaptive Regeln teilen den Algorithmus-3-Kern.
+  `fixed` delegiert stattdessen an den Base-Optimizer (siehe unten).
 - Nur `approximation="2x2"` und `hessian_free=True`. Andere Werte werfen
   `NotImplementedError`, im Konstruktor sogar vor Konsum des Parameter-Iterators.
   `step`, `zero_grad` und Laden prüfen ebenfalls vor Änderungen.
@@ -44,7 +45,29 @@ meta_b1=0.99, meta_b2=0.999, meta_c1=0.9, weight_decay=0, eps=1e-8)`
   automatisches AMP/GradScaler-Protokoll oder HVP/Autograd zweiter Ordnung.
   CPU float32/float64 sind getestet; GPU und niedrige Präzision nicht zugesichert.
 
-## Verbindliche Zeitordnung und Gleichungen
+## Fixed: nativer Base-Optimizer ohne Meta-Aufwand
+
+Bei `meta="fixed"` bleibt `MetaOptimize` ein dünner Wrapper. `base_optimizer`
+ist `torch.optim.SGD` (SGD), `torch.optim.SGD(momentum=b1)` (SGDm),
+`torch.optim.RMSprop(alpha=b2, eps=eps)` oder
+`torch.optim.AdamW(betas=(b1,b2), eps=eps)`, jeweils mit `lr=alpha0` und
+`weight_decay`. Torch liefert keinen Lion: dafür gibt es einen kleinen lokalen
+`torch.optim.Optimizer` mit Mischung `c1`, Moment-EMA `b1` und entkoppeltem Decay.
+
+Es werden weder Traces noch Meta-Zustände oder `dot(h,g)` berechnet; Base-Momente
+entstehen nur bei Bedarf durch den zugrundeliegenden Optimizer. Alle Blöcke
+teilen dieselbe Rate; `get_learning_rates()` meldet sie weiterhin je Block.
+`step`, `zero_grad` und Checkpoints bleiben über den Wrapper verfügbar.
+
+Das ist bewusst eine andere Baseregel als beim adaptiven Algorithmus 3:
+AdamW nutzt aktuelle Momente und aktualisiert Gewichte schon beim ersten Schritt;
+SGDm nutzt Torch-Momentum statt verzögerter normalisierter EMA, RMSprop hat keine
+Bias-Korrektur. SGD/SGDm/RMSprop verwenden Torch-typisch gekoppeltes Weight Decay,
+AdamW/Lion entkoppeltes. Bias-Uhren richten sich nach dem nativen Optimizer.
+`meta_stepsize=0` mit einer adaptiven Meta-Regel behält dagegen den bisherigen
+Algorithmus-3-Pfad und seine Mathematik bei.
+
+## Verbindliche Zeitordnung und Gleichungen (adaptive Meta-Regeln)
 
 Alle Momente und Traces starten bei null, `beta=log(alpha0)`, erster Aufruf `t=1`.
 Im Folgenden stehen `m,v,h,M,V,beta,w` für die **alten** Werte. `g` ist der
@@ -80,7 +103,6 @@ Bei Adam/RMSProp: `V_next = meta_b2*V + (1-meta_b2)*z²`.
 
 | Meta | beta_next |
 | --- | --- |
-| fixed | `beta`; auch Meta-Momente bleiben unverändert |
 | Lion | `beta - eta*sign(meta_c1*M + (1-meta_c1)*z)` |
 | Adam | `beta - eta*[M/(1-meta_b1^t)]/[sqrt(V/(1-meta_b2^t))+eps]` |
 | RMSProp | `beta - eta*z/[sqrt(V_next/(1-meta_b2^t))+eps]` |
@@ -98,7 +120,7 @@ angeboten: Algorithmus 3 enthält ihn nicht.
   und SGDm-Gewichtsschritt besteht daher nur aus Decay; ohne Decay bleibt das
   Gewicht stehen. Meta-Adam adaptiert ebenfalls verzögert. Die alten
   Zeitindizes werden nicht durch die Stabilisierung verändert.
-- SGD, RMSProp und fixed werden als Erweiterungen angeboten; die gedruckte
+- SGD und RMSProp im adaptiven Pfad sowie der separate fixed-Modus werden als Erweiterungen angeboten; die gedruckte
   Algorithmus-3-Tabelle enthält nur SGDm/Lion/AdamW bzw. Lion/Adam.
   SGD nutzt den aktuellen Gradienten. RMSProp übernimmt die aktuelle,
   bias-korrigierte Zweitmoment-Konvention von Experiment-HF (mit geändertem
@@ -147,5 +169,12 @@ vor dem Übernehmen, kopiert Tensoren und übernimmt die gespeicherte Konfigurat
 Alte Paket-/HF-Checkpoints sind absichtlich inkompatibel; Modelgewichte können
 als Warmstart dienen. Gleiche Shapes bei vertauschter Parameterreihenfolge sind
 nicht erkennbar. Modell, RNG und Datenposition separat sichern.
+
+Fixed-Checkpoints haben die separate Variantenkennung `fixed_torch_base_v1`
+und enthalten den nativen Optimizer-Zustand statt m/v/h und Meta-Zuständen.
+Laden stellt weiterhin die gespeicherte Base-/Meta-Konfiguration wieder her,
+auch beim Wechsel zwischen fixed und adaptiv. Alte Algorithmus-3-Checkpoints mit
+`meta="fixed"` werden wegen der geänderten Baseregel abgelehnt; Modellgewichte
+können als Warmstart dienen.
 
 [Tests und reproduzierbarer CPU-Vergleich](algorithm3-validation.md).

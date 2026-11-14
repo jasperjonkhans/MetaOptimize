@@ -12,7 +12,8 @@ import torch
 from meta_optimize import MetaOptimize
 
 BASES = ('SGD', 'SGDm', 'RMSProp', 'AdamW', 'Lion')
-METAS = ('RMSProp', 'Adam', 'Lion', 'fixed')
+ADAPTIVE_METAS = ('RMSProp', 'Adam', 'Lion')
+METAS = (*ADAPTIVE_METAS, 'fixed')
 
 
 def parameters(count=1, dtype=torch.float64):
@@ -45,7 +46,7 @@ def assert_tree_equal(left, right):
 ])
 def test_hand_base_weight_and_trace(base, direction):
     p = torch.nn.Parameter(torch.tensor(3., dtype=torch.float64))
-    opt = MetaOptimize([p], base=base, meta='fixed', alpha0=.1, b1=.5, b2=.5,
+    opt = MetaOptimize([p], base=base, meta='Lion', meta_stepsize=0., alpha0=.1, b1=.5, b2=.5,
                        c1=.75, gamma=.8, weight_decay=.2, eps=1)
     opt.state[p]['m'].fill_(2)
     opt.state[p]['v'].fill_(8)
@@ -63,7 +64,6 @@ def test_hand_base_weight_and_trace(base, direction):
 
 
 @pytest.mark.parametrize('meta,direction,m,v', [
-    ('fixed', 0., 1., 8.),
     # z=h_old*g=-2. The NEW trace would give a different signal.
     ('RMSProp', -2 / (math.sqrt(12) + 1), 1., 6.),
     ('Adam', 2 / 5, -.5, 6.),  # old m_hat=2, old v_hat=16, not the new negative m
@@ -103,8 +103,8 @@ def scalar_rule(alg, g, m, v, t, rho, lam, c, eps):
 
 
 @pytest.mark.parametrize('base', BASES)
-@pytest.mark.parametrize('meta', METAS)
-def test_all_pairs_multistep_scalar_oracle(base, meta):
+@pytest.mark.parametrize('meta', ADAPTIVE_METAS)
+def test_adaptive_pairs_multistep_scalar_oracle(base, meta):
     p = torch.nn.Parameter(torch.tensor([1., -2.], dtype=torch.float64))
     opt = MetaOptimize([p], base=base, meta=meta, alpha0=.1, meta_stepsize=.07,
                        gamma=.8, b1=.5, b2=.25, c1=.7, meta_b1=.6,
@@ -118,9 +118,8 @@ def test_all_pairs_multistep_scalar_oracle(base, meta):
             delta = -a * (direction + .2 * w[i])
             w[i] += delta
             h[i] = .8 * (1 - .2 * a) * h[i] + delta
-        if meta != 'fixed':
-            direction, M, V = scalar_rule(meta, z, M, V, t, .6, .4, .7, .01)
-            beta -= .07 * direction
+        direction, M, V = scalar_rule(meta, z, M, V, t, .6, .4, .7, .01)
+        beta -= .07 * direction
         p.grad = torch.tensor(grads, dtype=p.dtype)
         opt.step()
         torch.testing.assert_close(p, torch.tensor(w, dtype=p.dtype), rtol=1e-13, atol=1e-14)
@@ -221,7 +220,7 @@ def test_adam_bias_clock_is_global_even_after_missing_gradients():
 
 
 @pytest.mark.parametrize('base', BASES)
-@pytest.mark.parametrize('meta', METAS)
+@pytest.mark.parametrize('meta', ADAPTIVE_METAS)
 def test_inactive_blocks_freeze_but_zero_gradients_are_active(base, meta):
     ps = parameters(3)
     opt = MetaOptimize(ps, base=base, meta=meta, stepsize_blocks='layerwise', weight_decay=.5)

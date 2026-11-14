@@ -1,8 +1,30 @@
 """Hessian-free Algorithmus 3 mit 2x2-Approximation; siehe docs/algorithm3.md."""
+import copy
 import math
 from numbers import Integral, Real
 
 import torch
+
+
+class _Lion(torch.optim.Optimizer):
+    """Fixed-rate Lion; PyTorch does not provide a native Lion optimizer."""
+
+    def __init__(self, params, *, lr, b1, c1, weight_decay):
+        super().__init__(params, dict(lr=lr, b1=b1, c1=c1, weight_decay=weight_decay))
+
+    @torch.no_grad()
+    def step(self):
+        for group in self.param_groups:
+            for p in group['params']:
+                if p.grad is None:
+                    continue
+                state = self.state[p]
+                if not state:
+                    state['exp_avg'] = torch.zeros_like(p)
+                moment = state['exp_avg']
+                direction = moment.mul(group['c1']).add_(p.grad, alpha=1 - group['c1']).sign_()
+                p.mul_(1 - group['lr'] * group['weight_decay']).add_(direction, alpha=-group['lr'])
+                moment.mul_(group['b1']).add_(p.grad, alpha=1 - group['b1'])
 
 
 class MetaOptimize:
@@ -10,15 +32,18 @@ class MetaOptimize:
 
     Base: SGD, SGDm, RMSProp, AdamW, Lion. Meta: RMSProp, Adam, Lion, fixed.
     Algorithm 3's printed OLD-moment timing is intentional, including AdamW
-    and meta-Adam. This is not torch.optim.AdamW. Only approximation="2x2"
-    and hessian_free=True are implemented. Blocks count parameter tensors.
+    and meta-Adam for adaptive meta rules. meta="fixed" instead wraps native
+    Torch SGD/SGDm/RMSprop/AdamW (or local Lion), without traces or meta state.
+    Only approximation="2x2" and hessian_free=True are implemented.
+    Blocks count parameter tensors.
     Missing gradients freeze that parameter; inactive blocks freeze meta state.
-    Bias correction uses a global active-step clock, as in experiment HF.
+    Adaptive bias correction uses a global active-step clock, as in experiment HF.
     Parameters must share a real floating dtype and device. See the specification
     for the RMSProp extension, epsilon convention and checkpoint incompatibility.
     """
 
     _VARIANT = 'algorithm3_2x2_hf_old_moments_v1'
+    _FIXED_VARIANT = 'fixed_torch_base_v1'
     _CONFIG_KEYS = ('base', 'meta', 'approximation', 'hessian_free', 'alpha0',
                     'meta_stepsize', 'gamma', 'b1', 'b2', 'c1', 'meta_b1',
                     'meta_b2', 'meta_c1', 'weight_decay', 'eps')
@@ -89,6 +114,20 @@ class MetaOptimize:
         for key, value in config.items():
             setattr(self, key, value)
         self.step_count = 0
+        self.base_optimizer = None
+        if meta == 'fixed':
+            options = dict(lr=alpha0, weight_decay=weight_decay)
+            if base in ('SGD', 'SGDm'):
+                self.base_optimizer = torch.optim.SGD(params, momentum=b1 if base == 'SGDm' else 0., **options)
+            elif base == 'RMSProp':
+                self.base_optimizer = torch.optim.RMSprop(params, alpha=b2, eps=eps, **options)
+            elif base == 'AdamW':
+                self.base_optimizer = torch.optim.AdamW(params, betas=(b1, b2), eps=eps, **options)
+            else:
+                self.base_optimizer = _Lion(params, b1=b1, c1=c1, **options)
+            self.state = self.base_optimizer.state
+            self.meta_state = []
+            return
         self.state = {p: {key: torch.zeros_like(p) for key in ('m', 'v', 'h')} for p in params}
         self.meta_state = [dict(beta=params[0].new_tensor(math.log(alpha0)),
                                 m=params[0].new_zeros(()), v=params[0].new_zeros(())) for _ in blocks]
@@ -132,8 +171,6 @@ class MetaOptimize:
         state['h'].mul_(self.gamma * (1 - self.weight_decay * alpha)).add_(delta)
 
     def _meta_update(self, state, z):
-        if self.meta == 'fixed':
-            return
         if self.meta == 'Lion':
             direction = (self.meta_c1 * state['m'] + (1 - self.meta_c1) * z).sign()
         elif self.meta == 'Adam':
@@ -150,11 +187,14 @@ class MetaOptimize:
     @torch.no_grad()
     def step(self):
         """Consume existing gradients without clearing them; reject unsupported modes atomically."""
+        self._validate_modes(self.approximation, self.hessian_free)
         if any(p.grad is not None and p.grad.layout != torch.strided for p in self.params):
             raise ValueError('sparse gradients are not supported')
         if not any(p.grad is not None for p in self.params):
             return
         self.step_count += 1
+        if self.base_optimizer is not None:
+            return self.base_optimizer.step()
         offset = 0
         for size, meta_state in zip(self._block_sizes, self.meta_state):
             active = [p for p in self.params[offset:offset + size] if p.grad is not None]
@@ -171,6 +211,9 @@ class MetaOptimize:
 
     def zero_grad(self, set_to_none=True):
         """Clear gradients; a zero gradient is active, None is not."""
+        self._validate_modes(self.approximation, self.hessian_free)
+        if self.base_optimizer is not None:
+            return self.base_optimizer.zero_grad(set_to_none=set_to_none)
         for p in self.params:
             if p.grad is not None:
                 if set_to_none:
@@ -181,6 +224,8 @@ class MetaOptimize:
 
     def get_learning_rates(self):
         """One rate per block, for the NEXT step (conversion may synchronize a device)."""
+        if self.base_optimizer is not None:
+            return [self.base_optimizer.param_groups[0]['lr']] * len(self._block_sizes)
         return [s['beta'].exp().item() for s in self.meta_state]
 
     def state_dict(self):
@@ -188,11 +233,14 @@ class MetaOptimize:
         def clone(state):
             return {k: v.detach().clone() for k, v in state.items()}
 
-        return dict(version=1, variant=self._VARIANT, step_count=self.step_count,
+        fixed = self.base_optimizer is not None
+        return dict(version=1, variant=self._FIXED_VARIANT if fixed else self._VARIANT,
+                    step_count=self.step_count,
                     param_shapes=[tuple(p.shape) for p in self.params],
                     block_sizes=list(self._block_sizes),
                     hyperparameters={k: getattr(self, k) for k in self._CONFIG_KEYS},
-                    state=[clone(self.state[p]) for p in self.params],
+                    state=copy.deepcopy(self.base_optimizer.state_dict()) if fixed else
+                          [clone(self.state[p]) for p in self.params],
                     meta_state=[clone(s) for s in self.meta_state])
 
     @torch.no_grad()
@@ -215,7 +263,8 @@ class MetaOptimize:
         if not isinstance(config, dict) or set(config) != set(self._CONFIG_KEYS):
             fail('hyperparameters')
         self._validate_config(config)
-        if type(checkpoint['version']) is not int or checkpoint['version'] != 1 or checkpoint['variant'] != self._VARIANT:
+        variant = self._FIXED_VARIANT if config['meta'] == 'fixed' else self._VARIANT
+        if type(checkpoint['version']) is not int or checkpoint['version'] != 1 or checkpoint['variant'] != variant:
             fail('unsupported version or variant')
         if checkpoint['param_shapes'] != [tuple(p.shape) for p in self.params]:
             fail('parameter layout mismatch')
@@ -223,6 +272,43 @@ class MetaOptimize:
             fail('block layout mismatch')
         if type(checkpoint['step_count']) is not int or checkpoint['step_count'] < 0:
             fail('step_count must be a nonnegative integer')
+
+        if config['meta'] == 'fixed':
+            candidate = MetaOptimize(self.params, stepsize_blocks=self._block_sizes, **config)
+            saved = checkpoint['state']
+            expected_groups = candidate.base_optimizer.state_dict()['param_groups']
+            if (checkpoint['meta_state'] != [] or not isinstance(saved, dict) or
+                    set(saved) != {'state', 'param_groups'} or saved['param_groups'] != expected_groups or
+                    not isinstance(saved['state'], dict)):
+                fail('fixed optimizer schema or configuration')
+            fields = {'SGD': set(), 'SGDm': {'momentum_buffer'},
+                      'RMSProp': {'step', 'square_avg'},
+                      'AdamW': {'step', 'exp_avg', 'exp_avg_sq'}, 'Lion': {'exp_avg'}}[config['base']]
+            for index, entry in saved['state'].items():
+                if (type(index) is not int or not 0 <= index < len(self.params) or
+                        not isinstance(entry, dict) or set(entry) != fields):
+                    fail('fixed optimizer state fields')
+                for key, value in entry.items():
+                    shape = torch.Size([]) if key == 'step' else self.params[index].shape
+                    if (not isinstance(value, torch.Tensor) or value.layout != torch.strided or
+                            not value.is_floating_point() or value.shape != shape or
+                            not torch.isfinite(value).all().item()):
+                        fail('fixed state tensor shape, layout or value')
+                    if key in ('step', 'square_avg', 'exp_avg_sq') and (value < 0).any().item():
+                        fail('negative fixed step or second moment')
+            candidate.base_optimizer.load_state_dict(copy.deepcopy(saved))
+            candidate.state = candidate.base_optimizer.state
+            if any(not torch.isfinite(value).all().item()
+                   for state in candidate.state.values() for value in state.values()):
+                fail('fixed state not representable in destination dtype')
+            candidate.step_count = checkpoint['step_count']
+            self.__dict__.update(candidate.__dict__)
+            return
+        if self.base_optimizer is not None:
+            candidate = MetaOptimize(self.params, stepsize_blocks=self._block_sizes, **config)
+            candidate.load_state_dict(checkpoint)
+            self.__dict__.update(candidate.__dict__)
+            return
 
         def entries(saved, templates):
             if not isinstance(saved, list) or len(saved) != len(templates):

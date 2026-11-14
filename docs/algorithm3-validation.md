@@ -1,6 +1,39 @@
 # Algorithmus 3: Validierung und CPU-Laufzeiten
 
-## Herkunft und Umfang
+## Update: schneller Fixed-Pfad
+
+`meta="fixed"` verwendet jetzt den nativen Torch-Base-Optimizer (lokaler Lion),
+ohne Traces/Meta-Zustand. Die bisherigen Messwerte weiter unten und das
+verlinkte JSON dokumentieren den Stand **vor** dieser Änderung und sind für
+fixed nicht mehr aktuell. Adaptive Regeln behalten ihre Mathematik bei.
+
+Nach der Änderung: Non-JAX-Suite **628 bestanden, 17 übersprungen,
+63 Subtests bestanden** (33,17 s), einschließlich nativer Torch-Vergleiche für
+SGD/SGDm/RMSprop/AdamW, Lions Skalarregel, fehlender/Nullgradienten,
+Checkpoint-Fortsetzung, Konfigurationswechsel, dtype-Konversion und atomarer
+Ablehnung beschädigter Zustände. Separater CPU-JAX-Lauf: **35 bestanden**
+(3,82 s). Basis-Lint und `git diff --check` bestanden.
+
+Zusätzlicher lokaler Optimizer-only-Mikrobenchmark gegen `d62b1d4`:
+Torch 2.8.0+cpu, float32, ein Thread, 128 Tensoren à 256 Elemente,
+scalar-Blöcke, feste dichte Gradienten, Decay 0,01, fünf Warm-up-Schritte,
+`torch.utils.benchmark.Timer.blocked_autorange(min_run_time=.3)`.
+Median in µs/Schritt; Zustandselemente zählen nur Base-Tensoren nach Warm-up.
+
+| Base | Vorher (µs) | Nachher (µs) | Verhältnis | Zustandselemente vorher → nachher |
+| --- | ---: | ---: | ---: | ---: |
+| SGD | 2712,5 | 457,8 | 5,92× | 98304 → 0 |
+| SGDm | 3187,5 | 985,7 | 3,23× | 98304 → 32768 |
+| RMSProp | 4442,4 | 1908,6 | 2,33× | 98304 → 32896 |
+| AdamW | 5204,5 | 2705,8 | 1,92× | 98304 → 65664 |
+| Lion | 4195,0 | 1685,4 | 2,49× | 98304 → 32768 |
+
+Dies misst Implementierungen mit bewusst unterschiedlichen Baseregeln, keine
+äquivalenten Trainingskurven oder allgemeine End-to-end-Beschleunigung.
+Keine erneute vollständige Zeitmessung des historischen Benchmarkrasters und
+keine GPU-/AMP-Validierung für den neuen Fixed-Pfad.
+
+## Herkunft und Umfang (ursprüngliche Validierung)
 
 Branch `feat/algorithm3`, Worktree `../MetaOptimize-algorithm3`, Ausgangscommit
 `main` = `d962726a7fdb4215661809c96c625fae680ed38b`. Keine Übernahme von Code aus
@@ -176,8 +209,9 @@ Kein Hessian, keine andere Approximation, keine Misch-dtypes, keine nativen
 Scheduler/Trainer. Historische Experimente/JAX wurden nicht mathematisch
 migriert. Alte Checkpoints brauchen einen bewussten Model-only-Warmstart.
 
-Der Kern hält der Einfachheit halber je Parameter m/v/h auch für Regeln, die
-nicht alle Momente brauchen, und berechnet bei fixed weiterhin den Trace.
+Der adaptive Kern hält der Einfachheit halber je Parameter m/v/h auch für
+Regeln, die nicht alle Momente brauchen. Der neue fixed-Pfad hält dagegen nur
+den benötigten nativen Base-Zustand und berechnet keinen Trace.
 Keine foreach/fused-Kernel, Compiler, separate Paarklassen oder neue Abhängigkeit.
 Nicht endliche Trainingsgradienten oder extreme Meta-Raten werden nicht
 repariert; beta kann ohne Clamp über-/unterlaufen. Niedrige Präzision ist
