@@ -241,6 +241,35 @@ def test_inactive_blocks_freeze_but_zero_gradients_are_active(base, meta):
     assert opt.step_count == 1
 
 
+@pytest.mark.parametrize('kwargs', [dict(approximation=x) for x in ('full', 'L', '1x1', None, False)] +
+                         [dict(hessian_free=x) for x in (False, None, 1)])
+def test_unsupported_modes_before_any_changes(kwargs):
+    def never_consume():
+        raise AssertionError('consumed parameters before mode check')
+        yield
+    with pytest.raises(NotImplementedError):
+        MetaOptimize(never_consume(), **kwargs)
+    ps = parameters()
+    opt = MetaOptimize(ps)
+    ps[0].grad = torch.ones_like(ps[0])
+    saved = opt.state_dict()
+    weights, grad = ps[0].detach().clone(), ps[0].grad.clone()
+    broken = copy.deepcopy(saved)
+    broken['hyperparameters'].update(kwargs)
+    with pytest.raises(NotImplementedError):
+        opt.load_state_dict(broken)
+    assert_tree_equal(saved, opt.state_dict())
+    for key, value in kwargs.items():
+        setattr(opt, key, value)
+    before = opt.state_dict()
+    for action in (opt.step, opt.zero_grad, lambda: opt.load_state_dict(saved)):
+        with pytest.raises(NotImplementedError):
+            action()
+        assert_tree_equal(before, opt.state_dict())
+        assert_tree_equal(weights, ps[0])
+        assert_tree_equal(grad, ps[0].grad)
+
+
 @pytest.mark.parametrize('kwargs', [dict(base='Adam'), dict(meta='SGD')] +
                          [dict(stepsize_blocks=b) for b in ([1], [0, 2], [-1, 3], [.5, 1.5], [], [True, 1], 'bad', None)] +
                          [{name: x} for name in ('alpha0', 'eps') for x in (0, -.1, float('nan'), float('inf'))] +

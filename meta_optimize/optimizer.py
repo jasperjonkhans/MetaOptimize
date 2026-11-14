@@ -37,14 +37,17 @@ class MetaOptimize:
     Only approximation="2x2" and hessian_free=True are implemented.
     Blocks count parameter tensors.
     Missing gradients freeze that parameter; inactive blocks freeze meta state.
-    Adaptive bias correction uses a global active-step clock, as in experiment HF.
+    update_interval gates adaptive trace/meta updates on the global active-step clock.
+    For k>1, one weight snapshot per parameter replaces any update history;
+    boundaries also flush pending trace motion for currently missing gradients.
+    Fixed optimizers ignore update_interval; adaptive bias correction uses a global clock.
     Parameters must share a real floating dtype and device. See the specification
     for the RMSProp extension, epsilon convention and checkpoint incompatibility.
     """
 
     _VARIANT = 'algorithm3_2x2_hf_old_moments_v1'
     _FIXED_VARIANT = 'fixed_torch_base_v1'
-    _CONFIG_KEYS = ('base', 'meta', 'approximation', 'hessian_free', 'alpha0',
+    _CONFIG_KEYS = ('base', 'meta', 'approximation', 'hessian_free', 'update_interval', 'alpha0',
                     'meta_stepsize', 'gamma', 'b1', 'b2', 'c1', 'meta_b1',
                     'meta_b2', 'meta_c1', 'weight_decay', 'eps')
 
@@ -60,7 +63,10 @@ class MetaOptimize:
             raise ValueError('unsupported base algorithm')
         if config['meta'] not in ('RMSProp', 'Adam', 'Lion', 'fixed'):
             raise ValueError('unsupported meta algorithm')
-        for name in cls._CONFIG_KEYS[4:]:
+        k = config['update_interval']
+        if isinstance(k, bool) or not isinstance(k, Integral) or k <= 0:
+            raise ValueError('update_interval must be a positive integer')
+        for name in cls._CONFIG_KEYS[5:]:
             value = config[name]
             if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
                 raise ValueError(f'{name} must be a finite real number')
@@ -87,11 +93,12 @@ class MetaOptimize:
                  hessian_free=True, alpha0=1e-3, meta_stepsize=1e-3,
                  stepsize_blocks='scalar', gamma=0.9999, b1=0.9, b2=0.999,
                  c1=0.9, meta_b1=0.99, meta_b2=0.999, meta_c1=0.9,
-                 weight_decay=0.0, eps=1e-8):
+                 weight_decay=0.0, eps=1e-8, update_interval=1):
         # Modi vor dem Konsum eines Parameter-Generators oder einer Zustandsanlage prüfen.
         self._validate_modes(approximation, hessian_free)
         config = {key: value for key, value in locals().items() if key in self._CONFIG_KEYS}
         self._validate_config(config)
+        config['update_interval'] = int(update_interval)
         params = list(params)
         if not params:
             raise ValueError('params must be nonempty')
@@ -129,10 +136,11 @@ class MetaOptimize:
             self.meta_state = []
             return
         self.state = {p: {key: torch.zeros_like(p) for key in ('m', 'v', 'h')} for p in params}
+        if self.update_interval > 1:
+            for p, state in self.state.items():
+                state.update(weight_start=p.detach().clone(), interval_steps=0)
         self.meta_state = [dict(beta=params[0].new_tensor(math.log(alpha0)),
                                 m=params[0].new_zeros(()), v=params[0].new_zeros(())) for _ in blocks]
-
-        self._validate_modes(approximation, hessian_free)
 
     def _adam_direction(self, state, b1, b2):
         # Alte EMA-Momente, aber Bias-Faktoren mit dem gedruckten Index t (nicht t-1).
@@ -167,8 +175,31 @@ class MetaOptimize:
         if alg == 'AdamW':
             state['v'].mul_(self.b2).addcmul_(grad, grad, value=1 - self.b2)
         p.add_(delta)
-        # HF-Trace: h[t+1] = γ(1-κ α[t])h[t] + Δw, NICHT nur der normierte Gradient.
-        state['h'].mul_(self.gamma * (1 - self.weight_decay * alpha)).add_(delta)
+        # k=1 behält die ursprüngliche Rechenreihenfolge einschließlich Rundung.
+        if self.update_interval == 1:
+            state['h'].mul_(self.gamma * (1 - self.weight_decay * alpha)).add_(delta)
+        else:
+            state['interval_steps'] += 1
+
+    def _current_trace(self, p, alpha):
+        state = self.state[p]
+        if self.update_interval == 1 or state['interval_steps'] == 0:
+            return state['h']
+        n = state['interval_steps']
+        a = self.gamma * (1 - self.weight_decay * alpha)
+        # Geometrische Summe per Verdopplung: O(log n), stabil auch bei a=1 oder a<0.
+        power, total = torch.ones_like(a), torch.zeros_like(a)
+        block_power, block_sum = a, torch.ones_like(a)
+        remaining = n
+        while remaining:
+            if remaining & 1:
+                total = total + power * block_sum
+                power = power * block_power
+            remaining >>= 1
+            if remaining:
+                block_sum = block_sum * (1 + block_power)
+                block_power = block_power.square()
+        return (p - state['weight_start']).mul_(total / n).addcmul_(state['h'], power)
 
     def _meta_update(self, state, z):
         if self.meta == 'Lion':
@@ -186,7 +217,7 @@ class MetaOptimize:
 
     @torch.no_grad()
     def step(self):
-        """Consume existing gradients without clearing them; reject unsupported modes atomically."""
+        """Consume pre-update gradients; adaptive trace/meta updates occur every k active calls."""
         self._validate_modes(self.approximation, self.hessian_free)
         if any(p.grad is not None and p.grad.layout != torch.strided for p in self.params):
             raise ValueError('sparse gradients are not supported')
@@ -195,19 +226,31 @@ class MetaOptimize:
         self.step_count += 1
         if self.base_optimizer is not None:
             return self.base_optimizer.step()
+        boundary = self.step_count % self.update_interval == 0
         offset = 0
         for size, meta_state in zip(self._block_sizes, self.meta_state):
-            active = [p for p in self.params[offset:offset + size] if p.grad is not None]
+            members = self.params[offset:offset + size]
+            active = [p for p in members if p.grad is not None]
             offset += size
-            if not active:
+            if not active and not (boundary and self.update_interval > 1):
                 continue
-            # α[t] und z = <h[t], g[t]> müssen vor Gewichts-, Trace- und Meta-Update feststehen.
             alpha = meta_state['beta'].exp()
-            z = sum((torch.dot(self.state[p]['h'].reshape(-1), p.grad.reshape(-1)) for p in active),
-                    meta_state['beta'].new_zeros(()))
+            if boundary:
+                # Vor dem Basisschritt: rekonstruierte h und aktuelles g am selben w.
+                z = sum((torch.dot(self._current_trace(p, alpha).reshape(-1), p.grad.reshape(-1))
+                         for p in active), meta_state['beta'].new_zeros(()))
             for p in active:
                 self._base_update(p, p.grad, self.state[p], alpha)
-            self._meta_update(meta_state, z)
+            if boundary and self.update_interval > 1:
+                for p in members:
+                    state = self.state[p]
+                    if state['interval_steps']:
+                        # Volle Intervallbewegung; h bleibt über Grenzen hinweg erhalten.
+                        state['h'].copy_(self._current_trace(p, alpha))
+                        state['weight_start'].copy_(p)
+                        state['interval_steps'] = 0
+            if boundary and active:
+                self._meta_update(meta_state, z)
 
     def zero_grad(self, set_to_none=True):
         """Clear gradients; a zero gradient is active, None is not."""
@@ -231,7 +274,7 @@ class MetaOptimize:
     def state_dict(self):
         """Independent optimizer snapshot; excludes weights, gradients and RNG."""
         def clone(state):
-            return {k: v.detach().clone() for k, v in state.items()}
+            return {k: v.detach().clone() if isinstance(v, torch.Tensor) else v for k, v in state.items()}
 
         fixed = self.base_optimizer is not None
         return dict(version=1, variant=self._FIXED_VARIANT if fixed else self._VARIANT,
@@ -260,9 +303,14 @@ class MetaOptimize:
                 'hyperparameters', 'state', 'meta_state'}:
             fail('schema')
         config = checkpoint['hyperparameters']
-        if not isinstance(config, dict) or set(config) != set(self._CONFIG_KEYS):
+        if not isinstance(config, dict):
+            fail('hyperparameters')
+        config = dict(config)
+        config.setdefault('update_interval', 1)  # Algorithmus-3-Checkpoints vor der Intervalloption.
+        if set(config) != set(self._CONFIG_KEYS):
             fail('hyperparameters')
         self._validate_config(config)
+        config['update_interval'] = int(config['update_interval'])
         variant = self._FIXED_VARIANT if config['meta'] == 'fixed' else self._VARIANT
         if type(checkpoint['version']) is not int or checkpoint['version'] != 1 or checkpoint['variant'] != variant:
             fail('unsupported version or variant')
@@ -320,6 +368,12 @@ class MetaOptimize:
                 loaded = {}
                 for key, expected in template.items():
                     value = entry[key]
+                    if key == 'interval_steps':
+                        phase = checkpoint['step_count'] % config['update_interval']
+                        if type(value) is not int or not 0 <= value <= phase:
+                            fail('interval_steps outside current interval')
+                        loaded[key] = value
+                        continue
                     if (not isinstance(value, torch.Tensor) or value.layout != torch.strided or
                             not value.is_floating_point() or value.shape != expected.shape or
                             not torch.isfinite(value).all().item()):
@@ -335,7 +389,11 @@ class MetaOptimize:
                 result.append(loaded)
             return result
 
-        state = entries(checkpoint['state'], [self.state[p] for p in self.params])
+        templates = [dict.fromkeys(('m', 'v', 'h'), p) for p in self.params]
+        if config['update_interval'] > 1:
+            for p, template in zip(self.params, templates):
+                template.update(weight_start=p, interval_steps=0)
+        state = entries(checkpoint['state'], templates)
         meta_state = entries(checkpoint['meta_state'], self.meta_state)
         # Erst nach vollständiger Prüfung übernehmen, ohne Aliasing des Checkpoints.
         for key, value in config.items():

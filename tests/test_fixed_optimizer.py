@@ -122,8 +122,9 @@ def test_fixed_checkpoint_validation_and_dtype_conversion(base):
     assert_tree_equal(source.state_dict(), saved)
 
 
-def test_adaptive_checkpoint_can_replace_fixed_wrapper():
-    source = MetaOptimize([torch.nn.Parameter(torch.ones(2))], meta_stepsize=0.)
+@pytest.mark.parametrize('k', [1, 3])
+def test_adaptive_checkpoint_can_replace_fixed_wrapper(k):
+    source = MetaOptimize([torch.nn.Parameter(torch.ones(2))], meta_stepsize=0., update_interval=k)
     target = MetaOptimize([torch.nn.Parameter(torch.ones(2))], meta='fixed')
     assert source.base_optimizer is None  # Zero meta step size is NOT meta="fixed".
     target.load_state_dict(source.state_dict())

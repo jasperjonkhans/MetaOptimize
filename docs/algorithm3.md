@@ -15,8 +15,12 @@ Anhang A.3.1, Gleichung (57)](https://raw.githubusercontent.com/mlresearch/v267/
 `MetaOptimize(params, *, base="AdamW", meta="Lion", approximation="2x2",
 hessian_free=True, alpha0=1e-3, meta_stepsize=1e-3,
 stepsize_blocks="scalar", gamma=0.9999, b1=0.9, b2=0.999, c1=0.9,
-meta_b1=0.99, meta_b2=0.999, meta_c1=0.9, weight_decay=0, eps=1e-8)`
+meta_b1=0.99, meta_b2=0.999, meta_c1=0.9, weight_decay=0, eps=1e-8,
+update_interval=1)`
 
+- `update_interval=k`: positive ganze Zahl, Standard `1`. Base-Updates laufen
+  jeden aktiven Schritt; adaptive Traces und Meta-Zustand nur an jeder k-ten Grenze.
+  Details zur modellgleichen Signalberechnung stehen im Abschnitt Updateintervall.
 - Base: `SGD`, `SGDm`, `RMSProp`, `AdamW`, `Lion` (Groß-/Kleinschreibung beachten).
 - Meta: `RMSProp`, `Adam`, `Lion`, `fixed`; adaptive Regeln teilen den Algorithmus-3-Kern.
   `fixed` delegiert stattdessen an den Base-Optimizer (siehe unten).
@@ -32,9 +36,10 @@ meta_b1=0.99, meta_b2=0.999, meta_c1=0.9, weight_decay=0, eps=1e-8)`
   Kein implizites Backward, kein Gradient-Löschen in `step`.
   `zero_grad(set_to_none=False)` setzt vorhandene Gradienten auf null.
 - Dense reelle Tensoren mit gemeinsamem dtype/device. Sparse-Gradienten werden
-  vor jeder Änderung abgelehnt. `grad=None` friert Gewicht, Decay und Zustand
-  dieses Parameters ein; ein Nullgradient ist dagegen aktiv. Vollständig
-  inaktive Blöcke frieren ihren Meta-Zustand ein.
+  vor jeder Änderung abgelehnt. `grad=None` überspringt Gewicht, Decay, Momente
+  und neue Trace-Schritte dieses Parameters; ein Nullgradient ist dagegen aktiv.
+  Bei k>1 können Grenzen noch ausstehende Trace-Schritte früherer aktiver Aufrufe
+  nachtragen. Vollständig inaktive Blöcke frieren ihren Meta-Zustand ein.
 - Globaler Zähler `t`: zählt Aufrufe mit mindestens einem vorhandenen Gradienten,
   wie bei Experiment-HF, nicht separat je Parameter/Block. Bei dichten Updates
   identisch zum gedruckten Schleifenzähler. Ausgelassene Gradienten sind eine
@@ -58,6 +63,7 @@ Es werden weder Traces noch Meta-Zustände oder `dot(h,g)` berechnet; Base-Momen
 entstehen nur bei Bedarf durch den zugrundeliegenden Optimizer. Alle Blöcke
 teilen dieselbe Rate; `get_learning_rates()` meldet sie weiterhin je Block.
 `step`, `zero_grad` und Checkpoints bleiben über den Wrapper verfügbar.
+`update_interval` wird validiert und gespeichert, hat in diesem Pfad aber keinen Effekt.
 
 Das ist bewusst eine andere Baseregel als beim adaptiven Algorithmus 3:
 AdamW nutzt aktuelle Momente und aktualisiert Gewichte schon beim ersten Schritt;
@@ -71,7 +77,8 @@ Algorithmus-3-Pfad und seine Mathematik bei.
 
 Alle Momente und Traces starten bei null, `beta=log(alpha0)`, erster Aufruf `t=1`.
 Im Folgenden stehen `m,v,h,M,V,beta,w` für die **alten** Werte. `g` ist der
-aktuelle Gradient, `a=exp(beta)`, `eta=meta_stepsize`, `k=weight_decay`.
+aktuelle Gradient, `alpha=exp(beta)`, `eta=meta_stepsize`, `kappa=weight_decay`.
+Dieser Abschnitt beschreibt zunächst den unveränderten Standard `update_interval=1`.
 
 Algorithmus 3 schreibt `m[t+1]`/`v[t+1]` fort, verwendet in den Richtungen jedoch
 `m[t]`/`v[t]`. Das gilt ausdrücklich auch für AdamW und Meta-Adam; Anhang (57)
@@ -94,8 +101,8 @@ Bei AdamW/RMSProp: `v_next = b2*v + (1-b2)*g²`.
 Gemeinsamer Kern pro aktivem Block:
 
 1. `z = sum(<h,g>)` über aktive Mitglieder **vor** Trace-Änderungen bestimmen.
-2. Tatsächlicher Schritt: `Delta_w = -a*(d+k*w)`, `w_next = w+Delta_w`.
-3. HF-Trace: `h_next = gamma*(1-k*a)*h + Delta_w`.
+2. Tatsächlicher Schritt: `Delta_w = -alpha*(d+kappa*w)`, `w_next = w+Delta_w`.
+3. HF-Trace: `h_next = gamma*(1-kappa*alpha)*h + Delta_w`.
 4. Meta-Update auf `beta` anhand von `z`; neue Rate erst beim nächsten Schritt.
 
 Meta-Momente bei Lion/Adam: `M_next = meta_b1*M + (1-meta_b1)*z`.
@@ -111,6 +118,57 @@ Der Minus-Schritt im Meta-Update gehört zum vorzeichenbehafteten Trace. Ein
 positiver Gradient mit negativem Trace kann die Lernrate erhöhen. Decay ist
 Teil von `Delta_w`, NICHT nur des Kontraktionsfaktors. Meta-Decay wird nicht
 angeboten: Algorithmus 3 enthält ihn nicht.
+
+### Updateintervall k
+
+Die vorhandene HF-Rekursion injiziert bereits den **tatsächlichen signierten
+Gewichtsschritt inklusive Weight Decay**, nicht einen normierten Gradienten.
+Damit erfüllt sie die Voraussetzung für die Intervallapproximation. Weil `beta`
+nur an Grenzen geändert wird, bleibt `alpha` innerhalb eines Intervalls konstant;
+bei unveränderter Konfiguration gilt dies auch für `a = gamma*(1-kappa*alpha)`.
+
+Ausgehend von der letzten gespeicherten Grenzspur und dem Gewichtssnapshot wird
+nach `n` aktiven Basisschritten dieses Parameters rekonstruiert:
+
+`H(n) = a^n*h_start + (sum(a^j, j=0..n-1)/n)*(w_current-w_start)`.
+
+`H(0)=h_start`. Die Gesamtbewegung wird als gleichmäßig über diese Schritte
+verteilt approximiert. Es wird keine Folge einzelner Updates gespeichert oder
+rückwärts differenziert. Die geometrischen Faktoren werden in O(log n) mit
+konstantem Skalarspeicher berechnet, ohne Division durch `1-a`; auch `a=1`,
+`a=0` und negative Kontraktionsfaktoren sind abgedeckt.
+
+Grenzen liegen bei `step_count % k == 0`. Bei durchgehend aktiven Parametern
+und Intervallstart `t` gilt an einer Grenze ausdrücklich:
+
+1. Der bereits vorliegende Lossgradient gehört zu **w[t+k-1]**, noch vor dem
+   aktuellen Basisschritt. Deshalb zuerst `H(k-1)` an diesem Modellstand
+   rekonstruieren und `z=sum(<H(k-1),g[t+k-1]>)` bilden.
+2. Den normalen Basisschritt mit der **alten** Rate ausführen; Base-Momente und
+   Gewichte laufen wie bisher weiter, auch zwischen den Grenzen.
+3. Die Grenzspur mit der vollständigen Formel
+   `h[t+k] ≈ a^k*h[t] + (sum(a^j, j=0..k-1)/k)*(w[t+k]-w[t])` speichern.
+   Der Beitrag der alten Spur bleibt erhalten; nur Snapshot und Schrittzähler
+   werden für das nächste Intervall erneuert, **nicht die Spur auf null gesetzt**.
+4. Die unveränderte Meta-Regel mit dem zuvor gebildeten `z` ausführen. Neue Rate
+   erst im nächsten Intervall. Kein zusätzlicher Forward/Backward und keine
+   Kombination von neuer Spur mit einem veralteten Gradienten.
+
+Zwischen Grenzen bleiben `h`, `beta` und Meta-Momente unverändert. Meta-Adam und
+Meta-RMSProp behalten den bisherigen **globalen aktiven Basisschritt** als
+Bias-Index, nicht die Anzahl der Meta-Updates. Ein komplett gradientenloser
+Aufruf zählt weiterhin nicht. Fehlende Gradienten zählen je Parameter nicht zu
+`n`; an einer globalen Grenze werden auch früher aufgelaufene Bewegungen aktuell
+inaktiver Parameter abgeschlossen, bevor sich eine Blockrate ändern kann.
+Nur aktuell aktive Mitglieder tragen zum Meta-Signal bei.
+
+Für k=1 bleibt der ursprüngliche direkte `Delta_w`-Pfad erhalten, einschließlich
+seiner Rundungsreihenfolge; er verwendet keine Gewichtsdifferenz. Für k>1 kommt
+je Parameter **ein** dauerhafter Gewichtssnapshot und ein ganzzahliger Zähler
+hinzu: vier statt drei parametergroße Zustandstensoren, unabhängig von k. Die
+Rekonstruktion benötigt nur einen temporären parametergroßen Tensor. Keine
+k-lange Historie und kein Autograd-Graph. `update_interval`, `gamma`, Decay und
+Meta-Zustände nicht während eines laufenden Intervalls extern ändern.
 
 ### Explizite Ergänzungen zum Paper
 
@@ -166,6 +224,10 @@ stattdessen ein offline lauffähiges Beispiel.
 `state_dict` enthält eine neue Variantenkennung, Konfiguration, globalen Zähler,
 Base-/Meta-Zustände, geordnete Shapes und Blöcke. Laden validiert vollständig
 vor dem Übernehmen, kopiert Tensoren und übernimmt die gespeicherte Konfiguration.
+Bei k>1 werden im adaptiven Pfad auch Gewichtssnapshots und ausstehende aktive Schrittzahlen
+gespeichert; eine Fortsetzung mitten im Intervall ist damit möglich. Laden
+übernimmt auch k, unabhängig vom Konstruktorwert. Algorithmus-3-Checkpoints ohne
+`update_interval` werden als k=1 geladen; die Variantenkennung bleibt gleich.
 Alte Paket-/HF-Checkpoints sind absichtlich inkompatibel; Modelgewichte können
 als Warmstart dienen. Gleiche Shapes bei vertauschter Parameterreihenfolge sind
 nicht erkennbar. Modell, RNG und Datenposition separat sichern.
@@ -177,4 +239,5 @@ auch beim Wechsel zwischen fixed und adaptiv. Alte Algorithmus-3-Checkpoints mit
 `meta="fixed"` werden wegen der geänderten Baseregel abgelehnt; Modellgewichte
 können als Warmstart dienen.
 
+[Intervalltests und k=1-Abgleich](update-interval-validation.md).
 [Tests und reproduzierbarer CPU-Vergleich](algorithm3-validation.md).

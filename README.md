@@ -52,7 +52,7 @@ from meta_optimize import MetaOptimize
 model = torch.nn.Linear(3, 1)
 optimizer = MetaOptimize(
     model.parameters(), base="AdamW", meta="Lion", alpha0=1e-3, meta_stepsize=1e-3,
-    stepsize_blocks="scalar",
+    stepsize_blocks="scalar", update_interval=1,  # k; use e.g. 4 for interval updates
 )
 x, y = torch.ones(4, 3), torch.zeros(4, 1)
 optimizer.zero_grad()
@@ -69,6 +69,14 @@ updates. Groups count parameter **tensors**, not scalar elements: `scalar`,
 `layerwise`, or an explicit positive size list. `zero_grad()` sets gradients to
 `None`; pass `set_to_none=False` to zero existing gradients instead. Missing and
 zero-valued gradients have different state timing.
+`update_interval=k` (positive integer, default `1`) updates the adaptive HF trace
+and meta state only at every k-th active step; base training still runs every step.
+With `meta="fixed"`, this option has no effect. At a boundary the meta signal
+uses a reconstructed trace and gradient at the same
+pre-update weights; the stored post-update trace uses the full interval movement.
+No trace reset, update history or differentiation through intermediate steps is
+needed. For k>1, storage adds one weight snapshot per parameter, independent of k.
+See [interval equations and timing](docs/algorithm3.md#updateintervall-k).
 `state_dict()` / `load_state_dict()` preserve optimizer/meta state, not model,
 RNG or data position. A weight-only load is a warmstart, not optimizer-state resume.
 With `meta="fixed"`, `base_optimizer` exposes the underlying Torch optimizer;

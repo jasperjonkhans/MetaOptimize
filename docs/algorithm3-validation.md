@@ -1,5 +1,8 @@
 # Algorithmus 3: Validierung und CPU-Laufzeiten
 
+Die [Intervallerweiterung hat einen eigenen Validierungsbericht](update-interval-validation.md);
+die folgenden Laufzeiten sind keine Messungen für k>1.
+
 ## Update: schneller Fixed-Pfad
 
 `meta="fixed"` verwendet jetzt den nativen Torch-Base-Optimizer (lokaler Lion),
