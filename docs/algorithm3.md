@@ -16,7 +16,7 @@ Anhang A.3.1, Gleichung (57)](https://raw.githubusercontent.com/mlresearch/v267/
 hessian_free=True, alpha0=1e-3, meta_stepsize=1e-3,
 stepsize_blocks="scalar", gamma=0.9999, b1=0.9, b2=0.999, c1=0.9,
 meta_b1=0.99, meta_b2=0.999, meta_c1=0.9, weight_decay=0, eps=1e-8,
-update_interval=1)`
+update_interval=1, epsilon0=None, epsilon_lr=None)`
 
 - `update_interval=k`: positive ganze Zahl, Standard `1`. Base-Updates laufen
   jeden aktiven Schritt; adaptive Traces und Meta-Zustand nur an jeder k-ten Grenze.
@@ -32,8 +32,13 @@ update_interval=1)`
   Nicht benötigte Koeffizienten werden validiert, beeinflussen aber die Regel nicht.
 - Blöcke: `scalar`, `layerwise` (ein Block pro Parametertensor) oder positive
   Tensor-Anzahlen, z.B. `[2, 4]`. Keine semantische Layer-Erkennung.
-- Manuelles Protokoll: `zero_grad()`, Forward, `loss.backward()`, `step()`.
-  Kein implizites Backward, kein Gradient-Löschen in `step`.
+- Manuelles Standardprotokoll: `zero_grad()`, Forward, `loss.backward()`, `step()`.
+  Ohne `epsilon0` kein implizites Backward, kein Gradient-Löschen in `step`.
+  Optional aktiviert `epsilon0>0` einen separaten lernbaren Loss-Hyperparameter:
+  dann `step(loss=loss)` ohne vorheriges Backward. `epsilon_lr=None` übernimmt
+  `meta_stepsize`; numerisches `eps` bleibt unverändert. Jeder Schritt liefert
+  `{"eps": ...}` für den nächsten Loss (differenzierbarer Skalar oder `None`).
+  Details und Grenzen: [adaptive epsilon](adaptive-epsilon.md).
   `zero_grad(set_to_none=False)` setzt vorhandene Gradienten auf null.
 - Dense reelle Tensoren mit gemeinsamem dtype/device. Sparse-Gradienten werden
   vor jeder Änderung abgelehnt. `grad=None` überspringt Gewicht, Decay, Momente

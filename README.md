@@ -61,6 +61,15 @@ loss.backward()
 optimizer.step()
 ```
 
+Optional loss-hyperparameter adaptation: `MetaOptimize(..., epsilon0=0.2,
+epsilon_lr=None)` learns a positive global epsilon, separate from numerical
+`eps`; its rate defaults to `meta_stepsize`. Build the loss using
+`optimizer.epsilon`, then call `result = optimizer.step(loss=loss)` **without
+backward**. Every `step` returns `{"eps": ...}` for the next loss (a differentiable
+scalar tensor, or `None` when disabled). The ordinary manual gradient path is
+unchanged. See [adaptive epsilon](docs/adaptive-epsilon.md) for the indirect
+meta objective, supported bases, smoothing requirement for PPO and checkpoints.
+
 This is a manual research optimizer, not a `torch.optim.Optimizer` subclass.
 Do not assume native scheduler, Trainer, GradScaler, closure, or dynamic
 `add_param_group` interoperability. Dense real parameters/gradients are the
