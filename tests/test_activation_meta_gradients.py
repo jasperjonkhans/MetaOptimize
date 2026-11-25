@@ -248,6 +248,14 @@ class TestActivationMetaOptimize(unittest.TestCase):
             torch.testing.assert_close(p, value, atol=0, rtol=0)
             self.assertIs(p.grad, grad)
 
+    def test_constructor_rejects_internally_overlapping_coefficients(self):
+        (w, *_), _ = _parameters()
+        overlapping = (w.new_ones(1).expand(2), w.new_ones(3).as_strided((2, 2), (1, 1)))
+        for coeff in overlapping:
+            with self.subTest(strides=coeff.stride()), self.assertRaisesRegex(ValueError, 'non-overlapping'):
+                ActivationMetaOptimize([w], [coeff.requires_grad_()], lr=ALPHA,
+                                       meta_lr=ETA, discount=0.7)
+
     def test_rejects_invalid_parameters_and_config(self):
         (w, *_), (c, _) = _parameters()
         cfg = {'lr': ALPHA, 'meta_lr': ETA, 'discount': 0.7}

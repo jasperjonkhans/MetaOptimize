@@ -145,10 +145,12 @@ flat detached tensors in coefficient input order, with logical row-major
 flattening within each tensor. The coefficient update uses their **sum**;
 `.grad` does not include the indirect term. No gradient clearing is required.
 
-Use nonempty, dense, real floating trainable leaves of one dtype and device,
-without shared storage, and don't move or replace them between steps. The
-loss must be a real scalar with an autograd graph. The rates must be finite
-and nonnegative; `discount` is in `[0, 1]`. This is not a
+Use nonempty real floating trainable leaves of one dtype and device, with
+non-overlapping dense strides and no shared storage. Dense transposes are
+accepted; expanded tensors and strided slices with gaps are not. Don't move
+or replace the leaves between steps. The loss must be a real scalar with an
+autograd graph. The rates must be finite and nonnegative; `discount` is in
+`[0, 1]`. This is not a
 `torch.optim.Optimizer` subclass and has no scheduler, momentum, or
 optimizer-checkpoint interface. It does not check for nonfinite losses,
 derivatives, or updates; the caller must guard against them. Differentiation
@@ -166,9 +168,10 @@ paired seeds `(gamma U_t^T, I_m)` returns `(gamma H_t U_t + B_t)^T`: the
 `j`-th seed differentiates `gamma U_t[:,j]^T g_t + d_t[j]`, holding the seed
 fixed. This uses Hessian and mixed-partial symmetry. Constant and unused
 first derivatives supply no second derivative. The implementation does not
-materialize `H_t` or retain step graphs. Exact trace storage is `O(nm)` and
-requires `m` directional products; batching reduces dispatch overhead, not
-the number of directions.
+materialize `H_t` or retain step graphs. Persistent trace storage is `O(nm)`.
+Peak memory also includes the `m x m` identity and temporary tensors from the
+batched backward pass. The update requires `m` directional products; batching
+reduces dispatch overhead, not the number of directions.
 
 ## Reference check
 

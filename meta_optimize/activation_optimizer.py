@@ -6,6 +6,17 @@ from numbers import Real
 import torch
 
 
+def _is_non_overlapping_dense(p):
+    expected_stride = 1
+    for stride, size in sorted(zip(p.stride(), p.shape)):
+        if size == 1:
+            continue
+        if stride != expected_stride:
+            return False
+        expected_stride *= size
+    return True
+
+
 class ActivationMetaOptimize:
     """Update weights and activation coefficients from one fresh scalar loss.
 
@@ -29,6 +40,8 @@ class ActivationMetaOptimize:
                or not p.is_floating_point() or not p.is_leaf or not p.requires_grad
                or p.numel() == 0 or p.is_meta or p.is_inference() for p in self._params):
             raise ValueError('parameters must be nonempty dense real floating trainable leaves')
+        if any(not _is_non_overlapping_dense(p) for p in self._params):
+            raise ValueError('parameter strides must be non-overlapping and dense')
         first = self._weights[0]
         if any(p.dtype != first.dtype or p.device != first.device for p in self._params):
             raise ValueError('parameters must share dtype and device')
