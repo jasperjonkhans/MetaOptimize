@@ -1,6 +1,11 @@
-# Optimizer variants — specification v1
+# Historical optimizer variants — specification v1
 
-This specification names preserved implementation conventions (M01/M02), not
+This document describes the baselines on `main` at `d962726`, not the new public
+API. The package variant P has been replaced by [MetaOptimize / Algorithm 3](algorithm3.md);
+its source is retained in Git history for reproducible comparisons. Experiment
+HF (E) and the optional JAX module (J) remain unchanged.
+
+This specification names historical implementation conventions (M01/M02), not
 paper-equivalent algorithms. It does not assert equality between the three
 families, nor reproduce published results. Repairs to validation, missing
 gradients, synchronization and masks do not authorize changing these equations.
@@ -19,7 +24,7 @@ state. Epsilon constants are literal, not interchangeable.
 
 ## P: package corrected-moment / new-meta-moment / old-alpha
 
-The public `MetaOptimize_AdamW_Lion_hg` is a manual dense PyTorch optimizer
+The former public `MetaOptimize_AdamW_Lion_hg` was a manual dense PyTorch optimizer
 (checkpoint variant `package_adamw_lion_hg_v1`). In the equations below,
 `r=meta_b1` and `c=meta_c1`. For each active parameter's update count `t`:
 
