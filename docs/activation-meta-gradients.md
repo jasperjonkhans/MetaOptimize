@@ -1,4 +1,4 @@
-# Activation meta-gradients: derivation and validation only
+# Activation meta-gradients
 
 A model with `h` hidden layers has one vector of four coefficients per hidden
 layer, shared by all units in that layer and initialized to zero:
@@ -121,18 +121,54 @@ recoverable from `g_t` or from the weight movement. Dropping `H_t U_t` would
 also change the conditional derivative; even that approximation would still
 need the mixed derivative. The existing step-size trace cannot supply it.
 
-## Smallest vectorized implementation after the derivation gate
+## PyTorch API
 
-Keep one detached trace with a leading coefficient axis (`m x n`, storing
-`U_t^T`, or `m` leading slices over the weight tensor shapes). Flatten layer
-coefficients in a fixed order and compute all dot products with `g_t` together.
-Keep a graph for the current `(g_t, d_t)` only. A single batched VJP of
-`(g_t, d_t)` with respect to `w` with paired seeds `(gamma U_t^T, I_m)` returns
-`(gamma H_t U_t + B_t)^T`: the `j`-th seed differentiates the scalar
-`gamma U_t[:,j]^T g_t + d_t[j]`, holding the seed fixed. This uses Hessian and
-mixed-partial symmetry. Do not materialize `H_t` or retain a history of step
-graphs. Exact trace storage is `O(nm)` and requires `m` directional products;
-batching reduces dispatch overhead, not the number of directions.
+Pass the ordinary weight leaves and activation coefficient leaves separately,
+with each iterable in fixed order. For the activation above, the caller's
+model supplies one zero-initialized four-element leaf per hidden layer.
+
+```python
+from meta_optimize import ActivationMetaOptimize
+
+opt = ActivationMetaOptimize(weights, coefficients, lr=0.01, meta_lr=0.001,
+                             discount=0.9)
+# Each step uses one fresh scalar training loss. Do not call loss.backward().
+loss = loss_fn(model(inputs), targets)
+direct, indirect = opt.step(loss)
+```
+
+`step` updates both groups in place, replacing (not accumulating) `.grad`
+with the detached **direct** loss partial for every supplied parameter. An
+unused leaf gets a zero partial; an unused coefficient can still receive
+indirect credit through the old trace. Returned `direct` and `indirect` are
+flat detached tensors in coefficient input order, with logical row-major
+flattening within each tensor. The coefficient update uses their **sum**;
+`.grad` does not include the indirect term. No gradient clearing is required.
+
+Use nonempty, dense, real floating trainable leaves of one dtype and device,
+without shared storage, and don't move or replace them between steps. The
+loss must be a real scalar with an autograd graph. The rates must be finite
+and nonnegative; `discount` is in `[0, 1]`. This is not a
+`torch.optim.Optimizer` subclass and has no scheduler, momentum, or
+optimizer-checkpoint interface. It does not check for nonfinite losses,
+derivatives, or updates; the caller must guard against them. Differentiation
+errors are propagated before parameter, `.grad`, or trace mutation. With
+positive `discount`, the model's operations must support correct second-order
+autograd and the batched VJP. Run the step outside autocast and inference
+mode. Use `discount=0` for plain backpropagation with two SGD rates and no
+trace allocation or second derivatives.
+
+### Vectorized implementation
+
+The optimizer stores one detached `m x n` trace (`U_t^T`) and keeps only a
+current-step graph. One batched VJP of `(g_t, d_t)` with respect to `w` with
+paired seeds `(gamma U_t^T, I_m)` returns `(gamma H_t U_t + B_t)^T`: the
+`j`-th seed differentiates `gamma U_t[:,j]^T g_t + d_t[j]`, holding the seed
+fixed. This uses Hessian and mixed-partial symmetry. Constant and unused
+first derivatives supply no second derivative. The implementation does not
+materialize `H_t` or retain step graphs. Exact trace storage is `O(nm)` and
+requires `m` directional products; batching reduces dispatch overhead, not
+the number of directions.
 
 ## Reference check
 
@@ -142,8 +178,11 @@ finite differences that perturb those slots in weighted directions. It uses
 four changing float64 minibatch losses, two hidden layers, and checks both the
 signal and next trace for `gamma = 0, 0.7, 1`. On CPU (Python 3.14.7, PyTorch
 2.15.0+cu132), the maximum absolute errors across all checks were `2.776e-17`
-against slot autodiff and `4.081e-11` against central differences. The test is
-not an optimizer API.
+against slot autodiff and `4.081e-11` against central differences. The same
+suite checks the optimizer's traces, signals, updates, and `.grad` against a
+separate dense recurrence (maximum absolute error `2.776e-17`) and verifies
+that `discount=0` produces identical updates and gradients to ordinary
+backpropagation plus SGD on both groups.
 
 ```sh
 OMP_NUM_THREADS=1 python -m unittest discover -s tests -p 'test_activation_meta_gradients.py' -v

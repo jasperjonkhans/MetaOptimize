@@ -1,8 +1,9 @@
 # MetaOptimize: Algorithmus 3 (2x2, Hessian-free)
 
-Die einzige öffentliche PyTorch-Paketklasse ist `from meta_optimize import
-MetaOptimize`. Sie ersetzt `MetaOptimize_AdamW_Lion_hg` ohne Alias oder zweite
-öffentliche PyTorch-API. Ausgangspunkt sind die HF-Experimente aus `main`
+Für die Lernratenadaption bietet das PyTorch-Paket `from meta_optimize import
+MetaOptimize`. Die Klasse ersetzt `MetaOptimize_AdamW_Lion_hg` ohne Alias.
+Für Aktivierungskoeffizienten gibt es einen [separaten Optimierer](activation-meta-gradients.md).
+Ausgangspunkt sind die HF-Experimente aus `main`
 (`d962726`), insbesondere `codes/MetaOptimize/cifar10/Optimizers/HF.py`, nicht
 der Composable-Worktree. Experimenttrainer und die separate historische
 JAX-Transformation bleiben unverändert; sie implementieren NICHT diese neue API.

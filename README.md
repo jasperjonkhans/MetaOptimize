@@ -1,8 +1,8 @@
 # MetaOptimize
 
-Research code for online step-size adaptation. The public PyTorch API is
-`MetaOptimize`: a shared implementation of Algorithm 3 with independent base
-(SGD, SGDm, RMSProp, AdamW, Lion) and meta (RMSProp, Adam, Lion, fixed) rules.
+`MetaOptimize` is the PyTorch step-size optimizer. It implements Algorithm 3
+with independent base (SGD, SGDm, RMSProp, AdamW, Lion) and meta (RMSProp,
+Adam, Lion, fixed) rules.
 Only `approximation="2x2"` and `hessian_free=True` are implemented; both are
 defaults. Other modes raise `NotImplementedError` before state changes.
 
@@ -15,8 +15,9 @@ explicit epsilon/RMSProp extensions and differences from the historical code.
 The unchanged experimental HF and optional JAX implementations remain research
 baselines, not alternate exports of the new API.
 
-[Activation meta-gradients](docs/activation-meta-gradients.md) documents a
-separate derivation and numerical reference check; it adds no optimizer API.
+`ActivationMetaOptimize` is a separate PyTorch optimizer for learnable
+activation coefficients with plain SGD. See the [activation API, derivation,
+and numerical checks](docs/activation-meta-gradients.md).
 
 ## Install and runtime
 

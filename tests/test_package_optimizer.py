@@ -342,7 +342,7 @@ def test_checkpoint_moves_to_cuda():
     assert target.meta_state[0]['beta'].is_cuda
 
 
-def test_manual_protocol_and_only_new_public_export():
+def test_manual_protocol_and_public_exports():
     p, missing = parameters(2)
     opt = MetaOptimize([p, missing])
     assert opt.approximation == '2x2' and opt.hessian_free is True
@@ -365,8 +365,8 @@ def guarded(name, *args, **kwargs):
     return original(name, *args, **kwargs)
 builtins.__import__ = guarded
 import meta_optimize
-assert meta_optimize.__all__ == ['MetaOptimize']
+assert meta_optimize.__all__ == ['MetaOptimize', 'ActivationMetaOptimize']
 assert not hasattr(meta_optimize, 'MetaOptimize_AdamW_Lion_hg')
-from meta_optimize import MetaOptimize
+from meta_optimize import ActivationMetaOptimize, MetaOptimize
 '''
     subprocess.run([sys.executable, '-c', code], check=True, capture_output=True, text=True)

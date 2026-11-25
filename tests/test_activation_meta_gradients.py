@@ -1,9 +1,12 @@
-"""Float64 checks of the conditional activation trace, not an optimizer test."""
+"""Float64 checks of the conditional trace and the standalone optimizer."""
 
 import unittest
+from unittest import mock
 
 import torch
 import torch.nn.functional as F
+
+from meta_optimize import ActivationMetaOptimize
 
 DTYPE = torch.float64
 WEIGHTS_0 = torch.tensor([0.8, 0.06, -0.65, 0.55, 0.9, -0.2], dtype=DTYPE)
@@ -42,6 +45,12 @@ def _unroll_independent_slots(slots):
     return torch.stack(losses), torch.stack(weights)
 
 
+def _dense_blocks(g, w, theta):
+    rows = [torch.autograd.grad(g_i, (w, theta), retain_graph=True) for g_i in g]
+    h, b = (torch.stack(block).reshape(w.numel(), -1) for block in zip(*rows))
+    return h, b
+
+
 def _check_conditional_trace(gamma):
     steps = len(BATCHES)
     n, m = WEIGHTS_0.numel(), COEFFICIENTS_0.numel()
@@ -51,8 +60,7 @@ def _check_conditional_trace(gamma):
     for t in range(steps):
         w, theta = w.detach().requires_grad_(), theta.detach().requires_grad_()
         g, direct = torch.autograd.grad(_loss(w, theta, t), (w, theta), create_graph=True)
-        rows = [torch.autograd.grad(g_i, (w, theta), retain_graph=True) for g_i in g]
-        h, b = (torch.stack(block).reshape(n, -1) for block in zip(*rows))
+        h, b = _dense_blocks(g, w, theta)
         assert b.abs().max() > 1e-3
         assert direct.abs().max() > 1e-3
         if t > 0 and gamma > 0:
@@ -114,3 +122,149 @@ class TestActivationMetaGradients(unittest.TestCase):
         for gamma in (0.0, 0.7, 1.0):
             with self.subTest(gamma=gamma):
                 _check_conditional_trace(gamma)
+
+
+def _pack(tensors):
+    return torch.cat([tensor.reshape(-1) for tensor in tensors])
+
+
+def _parameters():
+    # Include a transposed matrix, a vector, and a scalar in weight packing.
+    weights = (WEIGHTS_0[:4].reshape(2, 2).T.contiguous().T,
+               WEIGHTS_0[4:5].clone(), WEIGHTS_0[5].clone())
+    coeffs = tuple(row.clone() for row in COEFFICIENTS_0)
+    return tuple(torch.nn.Parameter(w) for w in weights), tuple(torch.nn.Parameter(c) for c in coeffs)
+
+
+class TestActivationMetaOptimize(unittest.TestCase):
+    def test_discounted_updates_and_trace_match_dense_reference(self):
+        for gamma in (0.7, 1.0):
+            with self.subTest(gamma=gamma):
+                self._check_dense_reference(gamma)
+
+    def _check_dense_reference(self, gamma):
+        weights, coeffs = _parameters()
+        opt = ActivationMetaOptimize(weights, coeffs, lr=ALPHA, meta_lr=ETA, discount=gamma)
+        w, theta = WEIGHTS_0, COEFFICIENTS_0
+        u = w.new_zeros(w.numel(), theta.numel())
+        max_error = 0.0
+        for t in range(len(BATCHES)):
+            w, theta = w.detach().requires_grad_(), theta.detach().requires_grad_()
+            g, d = torch.autograd.grad(_loss(w, theta, t), (w, theta), create_graph=True)
+            h, b = _dense_blocks(g, w, theta)
+            indirect = gamma * (u.T @ g.detach())
+            u = gamma * u - ALPHA * (gamma * (h @ u) + b)
+            w = w.detach() - ALPHA * g.detach()
+            theta = theta.detach() - ETA * (d.detach() + indirect.reshape_as(theta))
+
+            loss = _loss(_pack(weights), torch.stack(coeffs), t)
+            with mock.patch.object(torch.autograd, 'grad', wraps=torch.autograd.grad) as grad:
+                observed_direct, observed_indirect = opt.step(loss)
+            self.assertEqual(grad.call_count, 2)
+            self.assertTrue(grad.call_args.kwargs['is_grads_batched'])
+            if t == 0:
+                torch.testing.assert_close(observed_indirect, torch.zeros_like(observed_indirect),
+                                           atol=0, rtol=0)
+                torch.testing.assert_close(opt._trace, -ALPHA * b.T, atol=1e-12, rtol=0)
+                self.assertTrue((opt._trace.abs().amax(dim=1) > 1e-3).all())
+            comparisons = ((observed_direct, d.detach().flatten()), (observed_indirect, indirect),
+                           (opt._trace, u.T), (_pack(weights), w), (_pack(coeffs), theta.flatten()),
+                           (_pack(p.grad for p in weights), g.detach()),
+                           (_pack(p.grad for p in coeffs), d.detach().flatten()))
+            for actual, expected in comparisons:
+                torch.testing.assert_close(actual, expected, atol=1e-12, rtol=0)
+                max_error = max(max_error, (actual - expected).abs().max().item())
+            for value in (observed_direct, observed_indirect, opt._trace,
+                          *(p.grad for p in weights + coeffs)):
+                self.assertFalse(value.requires_grad)
+                self.assertIsNone(value.grad_fn)
+            self.assertTrue(all(p.is_leaf for p in weights + coeffs))
+        print(f'API gamma={gamma:g}: max dense recurrence error={max_error:.3e}')
+
+    def test_zero_discount_matches_backprop_and_skips_second_derivatives(self):
+        weights, coeffs = _parameters()
+        bp_weights, bp_coeffs = _parameters()
+        parameters, bp_parameters = weights + coeffs, bp_weights + bp_coeffs
+        opt = ActivationMetaOptimize(weights, coeffs, lr=ALPHA, meta_lr=ETA, discount=0)
+        sgd = torch.optim.SGD([{'params': bp_weights, 'lr': ALPHA},
+                               {'params': bp_coeffs, 'lr': ETA}])
+        for t in range(len(BATCHES)):
+            sgd.zero_grad()
+            _loss(_pack(bp_weights), torch.stack(bp_coeffs), t).backward()
+            sgd.step()
+            loss = _loss(_pack(weights), torch.stack(coeffs), t)
+            with mock.patch.object(torch.autograd, 'grad', wraps=torch.autograd.grad) as grad:
+                direct, indirect = opt.step(loss)
+            self.assertEqual(grad.call_count, 1)
+            self.assertFalse(grad.call_args.kwargs['create_graph'])
+            self.assertIsNone(opt._trace)
+            torch.testing.assert_close(direct, _pack(p.grad for p in bp_coeffs), atol=0, rtol=0)
+            torch.testing.assert_close(indirect, torch.zeros_like(indirect), atol=0, rtol=0)
+            for actual, expected in zip(parameters, bp_parameters):
+                torch.testing.assert_close(actual, expected, atol=0, rtol=0)
+                torch.testing.assert_close(actual.grad, expected.grad, atol=0, rtol=0)
+
+    def test_constant_and_unused_partials(self):
+        w, unused_w, c, other_c = (torch.nn.Parameter(torch.tensor(x, dtype=DTYPE))
+                                    for x in (1., 2., 3., 4.))
+        opt = ActivationMetaOptimize((w, unused_w), (c, other_c), lr=0.125,
+                                     meta_lr=0.25, discount=0.5)
+        unused_w.grad = torch.ones_like(unused_w)
+        opt.step(w * c + 3 * other_c)
+        torch.testing.assert_close(opt._trace, w.new_tensor([[-0.125, 0.], [0., 0.]]))
+        self.assertEqual(unused_w.grad.item(), 0.)
+        # The unused coefficient still gets indirect credit; curvature has no weight input.
+        old_c = c.detach().clone()
+        direct, indirect = opt.step(w + other_c.square())
+        torch.testing.assert_close(direct, w.new_tensor([0., 6.5]))
+        torch.testing.assert_close(indirect, w.new_tensor([-0.0625, 0.]))
+        torch.testing.assert_close(c, old_c + 0.015625)
+        self.assertEqual(c.grad.item(), 0.)
+        self.assertEqual(w.grad.item(), 1.)
+        trace = opt._trace
+        opt.step(w + other_c)  # All first derivatives are constant or unused.
+        torch.testing.assert_close(opt._trace, trace * 0.5)
+
+    def test_curvature_error_does_not_update_parameters_grads_or_trace(self):
+        weights, coeffs = _parameters()
+        params = weights + coeffs
+        opt = ActivationMetaOptimize(weights, coeffs, lr=ALPHA, meta_lr=ETA, discount=0.7)
+        opt.step(_loss(_pack(weights), torch.stack(coeffs), 0))
+        before = [p.detach().clone() for p in params]
+        grads = [p.grad for p in params]
+        trace = opt._trace
+        grad = torch.autograd.grad
+
+        def fail_batched_grad(*args, **kwargs):
+            if kwargs.get('is_grads_batched'):
+                raise RuntimeError('curvature failed')
+            return grad(*args, **kwargs)
+
+        with mock.patch.object(torch.autograd, 'grad', side_effect=fail_batched_grad):
+            with self.assertRaisesRegex(RuntimeError, 'curvature failed'):
+                opt.step(_loss(_pack(weights), torch.stack(coeffs), 1))
+        self.assertIs(opt._trace, trace)
+        for p, value, grad in zip(params, before, grads):
+            torch.testing.assert_close(p, value, atol=0, rtol=0)
+            self.assertIs(p.grad, grad)
+
+    def test_rejects_invalid_parameters_and_config(self):
+        (w, *_), (c, _) = _parameters()
+        cfg = {'lr': ALPHA, 'meta_lr': ETA, 'discount': 0.7}
+        for key, value in (('lr', float('inf')), ('meta_lr', float('nan')), ('lr', -1.),
+                           ('discount', -0.1), ('discount', 1.1), ('discount', True)):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, key):
+                ActivationMetaOptimize([w], [c], **{**cfg, key: value})
+        with self.assertRaisesRegex(ValueError, 'disjoint'):
+            ActivationMetaOptimize([w], [w.detach().requires_grad_()], **cfg)
+        with self.assertRaisesRegex(ValueError, 'duplicates'):
+            ActivationMetaOptimize([w, w], [c], **cfg)
+        buffer = bytearray(24)
+        left, right = [torch.frombuffer(buffer, dtype=DTYPE, count=2, offset=offset).requires_grad_()
+                       for offset in (0, 8)]
+        with self.assertRaisesRegex(ValueError, 'disjoint'):
+            ActivationMetaOptimize([left], [right], **cfg)
+        with self.assertRaisesRegex(ValueError, 'trainable leaves'):
+            ActivationMetaOptimize([w + 1], [c], **cfg)
+        with self.assertRaisesRegex(ValueError, 'dtype and device'):
+            ActivationMetaOptimize([w], [torch.nn.Parameter(c.float())], **cfg)
