@@ -15,6 +15,9 @@ explicit epsilon/RMSProp extensions and differences from the historical code.
 The unchanged experimental HF and optional JAX implementations remain research
 baselines, not alternate exports of the new API.
 
+[Activation meta-gradients](docs/activation-meta-gradients.md) documents a
+separate derivation and numerical reference check; it adds no optimizer API.
+
 ## Install and runtime
 
 From the repository root:
