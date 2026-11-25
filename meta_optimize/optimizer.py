@@ -59,81 +59,101 @@ class MetaOptimize_AdamW_Lion_hg:
     def __init__(self, params, meta_stepsize=1e-3, alpha0=1e-3,
                  stepsize_blocks='scalar', gamma=0.9999, b1=0.9, b2=0.999,
                  meta_b1=0.99, meta_c1=0.9, weight_decay=0.0):
-        params = list(params)
-        if not params:
+        # alpha0: anfängliche Modell-Lernrate; meta_stepsize: Schrittweite für log(alpha).
+        # gamma diskontiert den alten Trace; b1/b2 steuern AdamWs erste/zweite Momente.
+        # meta_b1 steuert das Meta-Momentum, meta_c1 dessen Anteil an der Lion-Richtung.
+        params = list(params)  # Iterator materialisieren; die Reihenfolge legt die Blöcke fest.
+        if not params:  # Ohne Modellparameter gibt es weder Gewichts- noch Lernratenupdates.
             raise ValueError('params must be nonempty')
+        # Diese Implementierung rechnet nur mit dichten, reellen Gleitkommatensoren.
         if any(not isinstance(p, torch.Tensor) or not p.is_floating_point() or
                p.layout != torch.strided for p in params):
             raise ValueError('params must be dense floating-point tensors')
-        if len({id(p) for p in params}) != len(params):
+        if len({id(p) for p in params}) != len(params):  # Jeden Tensor nur einmal aktualisieren.
             raise ValueError('params must not contain duplicate tensors')
+        # Hyperparameter bündeln; eps stabilisiert die Division durch den Normalisierer.
         config = dict(meta_stepsize=meta_stepsize, alpha0=alpha0, gamma=gamma,
                       b1=b1, b2=b2, meta_b1=meta_b1, meta_c1=meta_c1,
                       weight_decay=weight_decay, eps=1e-8)
-        self._validate_config(config)
-        if isinstance(stepsize_blocks, str):
+        self._validate_config(config)  # Endliche Werte und zulässige Wertebereiche verlangen.
+        if isinstance(stepsize_blocks, str):  # Benannte Gruppierung in Blockgrößen übersetzen.
             if stepsize_blocks == 'scalar':
-                blocks = [len(params)]
+                blocks = [len(params)]  # Alle Parametertensoren teilen sich eine Lernrate.
             elif stepsize_blocks == 'layerwise':
-                blocks = [1] * len(params)
+                blocks = [1] * len(params)  # Eine Rate pro Tensor, nicht pro nn.Module-Layer.
             else:
                 raise ValueError('stepsize_blocks must be scalar, layerwise, or a list of sizes')
         else:
-            blocks = stepsize_blocks
-        blocks = self._validate_blocks(blocks, len(params))
-        # All validation precedes state allocation; no parameter is mutated here.
-        self.params = params
-        self._block_sizes = blocks
-        for name, value in config.items():
-            setattr(self, name, float(value))
+            blocks = stepsize_blocks  # Explizite Größen zählen Tensoren, nicht deren Elemente.
+        blocks = self._validate_blocks(blocks, len(params))  # Jeden Tensor genau einmal abdecken.
+        # Erst nach erfolgreicher Validierung Zustände anlegen; Gewichte bleiben unverändert.
+        self.params = params  # Referenzen auf die echten Modellparameter, keine Gewichtskopien.
+        self._block_sizes = blocks  # Feste Blockgrenzen, auch wenn später Gradienten fehlen.
+        for name, value in config.items():  # Konfiguration am Optimizer verfügbar machen.
+            setattr(self, name, float(value))  # Skalare einheitlich als Python-float speichern.
+        # Pro Tensor: eigener Updatezähler, korrigierte AdamW-Momente und HF-Trace h.
+        # zeros_like übernimmt jeweils Form, Datentyp und Gerät des Modellparameters.
         self.state = {p: dict(step=0, base_momentum=torch.zeros_like(p),
                               base_normalizer=torch.zeros_like(p), h=torch.zeros_like(p))
                       for p in params}
-        self.meta_state = []
-        offset = 0
-        for size in blocks:
-            device = params[offset].device
+        self.meta_state = []  # Pro Lernratenblock ein Meta-Momentum und ein skalares beta.
+        offset = 0  # Index des ersten Parametertensors des nächsten Blocks.
+        for size in blocks:  # Ein Block kann mehrere Tensoren, etwa Gewicht und Bias, enthalten.
+            device = params[offset].device  # Metaskalare auf dem Gerät des ersten Blocktensors.
+            # beta = log(alpha): Durch exp(beta) bleibt die Modell-Lernrate positiv.
+            # beta startet historisch in float32; Meta-Momente können später präziser werden.
             self.meta_state.append(dict(num_layers_in_this_block=size,
                                         meta_momentum=torch.tensor(0., dtype=torch.float32, device=device),
                                         beta=torch.tensor(math.log(alpha0), dtype=torch.float32, device=device)))
-            offset += size
+            offset += size  # Zur ersten Tensorposition des folgenden Blocks weiterschalten.
 
-    @torch.no_grad()
+    @torch.no_grad()  # Updates selbst nicht differenzieren; h ersetzt eine volle Ableitung.
     def step(self):
         """Apply one update using existing dense gradients; reject sparse atomically."""
+        # backward() muss vorher gelaufen sein; step() liest die vorhandenen p.grad-Werte.
+        # Unzulässige Gradienten vor dem ersten Update ablehnen, nicht erst mitten im Block.
         if any(p.grad is not None and p.grad.layout != torch.strided for p in self.params):
             raise ValueError('sparse gradients are not supported')
-        offset = 0
+        offset = 0  # Die ursprüngliche Parameterreihenfolge blockweise durchlaufen.
         for size, meta_state in zip(self._block_sizes, self.meta_state):
-            members = self.params[offset:offset + size]
-            offset += size
-            active = [p for p in members if p.grad is not None]
-            if not active:
+            members = self.params[offset:offset + size]  # Feste Mitglieder dieses LR-Blocks.
+            offset += size  # Blockgrenzen unabhängig von fehlenden Gradienten fortschreiben.
+            active = [p for p in members if p.grad is not None]  # None ist kein Nullgradient.
+            if not active:  # Vollständig unbenutzte Blöcke frieren auch ihren Meta-Zustand ein.
                 continue
-            beta = meta_state['beta']
-            alpha = torch.exp(beta)
-            meta_grad = 0.0
-            for p in active:
-                grad = p.grad
-                state = self.state[p]
-                base_momentum = state['base_momentum']
-                base_normalizer = state['base_normalizer']
-                h = state['h']
-                state['step'] += 1
+            beta = meta_state['beta']  # Gemeinsam gelernte Log-Lernrate dieses Blocks.
+            alpha = torch.exp(beta)  # ALTE Rate für alle aktuellen Gewichts- und Trace-Updates.
+            meta_grad = 0.0  # Blocksignal z sammeln; der tatsächliche beta-Gradient ist näherungsweise -z.
+            for p in active:  # Nur Tensoren mit Gradient erhalten Updates und Weight Decay.
+                grad = p.grad  # Aktueller Loss-Gradient bezüglich dieses Modellparameters.
+                state = self.state[p]  # Persistenter Zustand genau dieses Parametertensors.
+                base_momentum = state['base_momentum']  # Bereits bias-korrigiertes erstes Moment.
+                base_normalizer = state['base_normalizer']  # Korrigiertes zweites Moment von g².
+                h = state['h']  # Bisheriger positiver Abstiegs-Trace, keine exakte Sensitivität.
+                state['step'] += 1  # Nur tatsächlich aktive Updates dieses Tensors zählen.
+                # Effektive Frischgradient-Gewichte q1/q2 für direkt korrigiert gespeicherte Momente.
                 b1 = (1-self.b1)/(1-self.b1**state['step'])
                 b2 = (1-self.b2)/(1-self.b2**state['step'])
-                base_momentum.mul_(1-b1).add_(grad, alpha=b1)
-                base_normalizer.mul_(1-b2).addcmul_(grad, grad, value=b2)
-                if self.weight_decay > 0:
-                    p.add_(p, alpha=-alpha*self.weight_decay)
+                base_momentum.mul_(1-b1).add_(grad, alpha=b1)  # m_hat <- (1-q1)*m_hat + q1*g.
+                base_normalizer.mul_(1-b2).addcmul_(grad, grad, value=b2)  # v_hat analog mit g².
+                if self.weight_decay > 0:  # AdamW-Decay separat vom Loss-Gradienten anwenden.
+                    p.add_(p, alpha=-alpha*self.weight_decay)  # w <- (1-alpha*decay)*w.
+                # AdamW-Gewichtsschritt mit dem ersten Moment und sqrt(v_hat)+eps als Nenner.
                 p.add_(base_momentum/(base_normalizer.sqrt()+self.eps), alpha=-alpha)
-                meta_grad += (h * grad).sum().to(beta.device)
+                meta_grad += (h * grad).sum().to(beta.device)  # z += <h_alt, g>, bevor h ersetzt wird.
+                # Alten Trace mit gamma und lokaler Decay-Kontraktion abschwächen.
+                # Dann alpha*g/(sqrt(v_hat)+eps) injizieren: Rohgradient, nicht AdamW-Momentum.
+                # Keine Hessian- oder Moment-Jacobians; dies ist die historische HF-Näherung.
                 h.mul_((self.gamma*(1-alpha*self.weight_decay)).item()).add_(
                     grad/(base_normalizer.sqrt()+self.eps), alpha=alpha)
+            # Meta-Lion bildet zuerst das NEUE Momentum aus altem Momentum und Blocksignal z.
             momentum = self.meta_b1 * meta_state['meta_momentum'] + (1-self.meta_b1) * meta_grad
+            # Die Lion-Entscheidung mischt dieses neue Momentum mit dem aktuellen Signal.
             update = self.meta_c1 * momentum + (1-self.meta_c1) * meta_grad
+            # Positiver Trace bedeutet beta-Gradient -z, daher hier PLUS statt Gradientenabstieg auf z.
+            # Ein Log-Schritt multipliziert alpha mit exp(±meta_stepsize); wirksam erst beim nächsten step().
             beta.add_(self.meta_stepsize * update.sign())
-            meta_state['meta_momentum'] = momentum
+            meta_state['meta_momentum'] = momentum  # Neues Meta-Momentum für den nächsten Aufruf sichern.
 
     def zero_grad(self):
         """Clear existing gradients to zero; preserve missing gradients as None."""
