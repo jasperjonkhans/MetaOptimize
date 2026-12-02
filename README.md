@@ -95,6 +95,26 @@ The old class export and its checkpoint format are intentionally removed, not
 aliased. The example above replaces the embedded download-dependent MNIST demo.
 See [new test results and CPU timings](docs/algorithm3-validation.md).
 
+## Sampled sensitivity traces
+
+[SampledMetaLion](meta_optimize/trace_sampling.py) is an opt-in variant of scalar,
+Hessian-free Lion+Lion (`update_interval=1`). It draws `r` coordinates uniformly
+without replacement once per run and uses `n/r` times their trace–gradient dot
+product to update the global learning rate. All weights and Lion momentum
+still update densely; only the trace storage and its coordinate updates shrink.
+
+```python
+from meta_optimize.trace_sampling import SampledMetaLion
+
+optimizer = SampledMetaLion(model.parameters(), seed=7, alpha0=1e-4)
+```
+
+The manual training loop is the same as above. The default budget is
+`r = min(n, ceil(254 * sqrt(n / 25348)))`, where `n` counts scalar weight and bias
+coordinates. Pass `trace_size=r` to choose another budget; `r=n` uses the native
+dense update. Use the same parameter layout and trace size when loading an
+optimizer snapshot; its stored indices supersede the constructor seed.
+
 ## Experiments and tests
 
 Active extracted sources are under `codes/MetaOptimize/{cifar10,imagenet,tinystories}`;
